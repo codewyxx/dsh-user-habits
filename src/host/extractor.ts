@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Habit extraction orchestration (host side).
  *
  * M1 ships a rule-based extractor; M2 adds an LLM-backed extractor that reads
@@ -6,7 +6,7 @@
  * produce structured tags + a preference summary. When the LLM path is not
  * available or fails, it falls back to the rule-based extractor.
  */
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, Message, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { clampConfidence } from '../core/confidence.ts'
 import type { ExtractionResult, ExtractedTagInput, SessionHabitArchive } from '../core/types.ts'
@@ -123,10 +123,25 @@ export class LlmExtractor implements HabitExtractor {
 
   async extract(input: ExtractionInput): Promise<ExtractionResult> {
     const requestContext = input.session.requestContext()
-    const messages = input.session.deriveMessages().slice(-30)
-    if (!requestContext || messages.length === 0) {
+    const derived = input.session.deriveMessages().slice(-30)
+    if (!requestContext || derived.length === 0) {
       return this.fallback.extract(input)
     }
+
+    const transcript = derived.map((message) => {
+      const text = message.content
+        .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+        .map((block) => block.text)
+        .join(' ')
+      return `${message.role}: ${text}`
+    }).join('\n')
+
+    const userMessage = {
+      id: 'dsh-user-habits-extraction-message',
+      role: 'user',
+      content: [{ type: 'text', text: transcript }],
+      source: { kind: 'user' },
+    } as unknown as Message
 
     try {
       let text = ''
@@ -134,7 +149,7 @@ export class LlmExtractor implements HabitExtractor {
         provider: requestContext.provider,
         model: requestContext.model,
         system: EXTRACTION_SYSTEM_PROMPT,
-        messages,
+        messages: [userMessage],
         temperature: 0.2,
         maxTokens: 1000,
       })) {
