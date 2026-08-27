@@ -29,6 +29,7 @@ function emptyProfile(): UserHabitProfile {
     summaries: [],
     skills: [],
     excludedSessions: [],
+    sessionBases: {},
   }
 }
 

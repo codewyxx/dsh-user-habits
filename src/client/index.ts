@@ -11,8 +11,10 @@
  */
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import { HabitBaseSelector } from './HabitBaseSelector.tsx'
 import { HabitsSettingsController, HabitsSettingsSection } from './HabitsSettingsSection.tsx'
 import { en, NS, zh, type DshUserHabitsKey } from './locales.ts'
 
@@ -48,6 +50,20 @@ export function apply(ctx: ClientContext): void {
         locale: NS,
         inject: () => controller.inject(),
       }, HabitsSettingsSection)
+    } catch {
+      return () => {}
+    }
+  })
+
+  // New-session habit-base selector: only rendered for blank sessions.
+  ctx.slots.inject('conversation.input.dock', () => {
+    try {
+      return ctx.slots.register({
+        name: 'conversation.input.dock',
+        id: NS,
+        order: 120,
+        locale: NS,
+      }, HabitBaseSelector)
     } catch {
       return () => {}
     }

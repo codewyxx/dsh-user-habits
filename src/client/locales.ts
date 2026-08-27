@@ -18,6 +18,10 @@ export type DshUserHabitsKey =
   | 'settings.extract'
   | 'settings.extractHint'
   | 'settings.error'
+  | 'selector.label'
+  | 'selector.none'
+  | 'selector.core'
+  | 'selector.custom'
 
 export const zh: Record<DshUserHabitsKey, string> = {
   'settings.title': '用户习惯基底',
@@ -33,6 +37,10 @@ export const zh: Record<DshUserHabitsKey, string> = {
   'settings.extract': '提取当前会话',
   'settings.extractHint': '手动触发当前会话的习惯提取。',
   'settings.error': '加载失败',
+  'selector.label': '习惯基底',
+  'selector.none': '不使用',
+  'selector.core': '核心基底',
+  'selector.custom': '自定义',
 }
 
 export const en: Record<DshUserHabitsKey, string> = {
@@ -49,4 +57,8 @@ export const en: Record<DshUserHabitsKey, string> = {
   'settings.extract': 'Extract current session',
   'settings.extractHint': 'Manually trigger habit extraction for the current session.',
   'settings.error': 'Failed to load',
+  'selector.label': 'Habit base',
+  'selector.none': 'None',
+  'selector.core': 'Core',
+  'selector.custom': 'Custom',
 }

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * /api/dsh-user-habits route family.
  *
  * M1 routes:
@@ -16,7 +16,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import type { UserHabitProfile } from '../core/types.ts'
+import type { HabitBaseMode, SessionBaseChoice, UserHabitProfile } from '../core/types.ts'
 
 export const API_PREFIX = '/api/dsh-user-habits'
 
@@ -25,11 +25,17 @@ export const ROUTES = {
   tags: `${API_PREFIX}/tags`,
   summaries: `${API_PREFIX}/summaries`,
   sessionExtract: `${API_PREFIX}/sessions/:id/extract`,
+  sessionBase: `${API_PREFIX}/sessions/:id/base`,
 } as const
 
 export interface TagPatch {
   tag?: string
   confidence?: number
+}
+
+export interface SessionBasePatch {
+  mode: HabitBaseMode
+  tagIds?: string[]
 }
 
 export interface HabitsRouteDeps {
@@ -38,6 +44,8 @@ export interface HabitsRouteDeps {
   setTagStatus(tagId: string, status: 'active' | 'disabled'): Promise<{ ok: boolean; error?: string }>
   deleteTag(tagId: string): Promise<{ ok: boolean; error?: string }>
   updateTag(tagId: string, patch: TagPatch): Promise<{ ok: boolean; error?: string }>
+  getSessionBase(sessionId: string): Promise<{ ok: boolean; base?: SessionBaseChoice; error?: string }>
+  setSessionBase(sessionId: string, patch: SessionBasePatch): Promise<{ ok: boolean; error?: string }>
 }
 
 function isLoopback(req: IncomingMessage): boolean {
@@ -137,6 +145,30 @@ async function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: Serve
       writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
     }
     return
+  }
+
+  const baseMatch = /^\/api\/dsh-user-habits\/sessions\/([^/]+)\/base$/.exec(pathname)
+  if (baseMatch) {
+    const sessionId = decodeURIComponent(baseMatch[1] ?? '')
+    if (req.method === 'GET') {
+      try {
+        const result = await deps.getSessionBase(sessionId)
+        writeJson(res, result.ok ? 200 : 404, result)
+      } catch (error) {
+        writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+    if (req.method === 'POST') {
+      try {
+        const body = (await readJsonBody(req)) as SessionBasePatch
+        const result = await deps.setSessionBase(sessionId, body)
+        writeJson(res, result.ok ? 200 : 404, result)
+      } catch (error) {
+        writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
   }
 
   const extractMatch = /^\/api\/dsh-user-habits\/sessions\/([^/]+)\/extract$/.exec(pathname)

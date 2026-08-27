@@ -63,6 +63,16 @@ export interface HabitSkill {
   updatedAt: string
 }
 
+/** How a session chooses its habit base. */
+export type HabitBaseMode = 'none' | 'core' | 'custom'
+
+/** Per-session habit-base selection. */
+export interface SessionBaseChoice {
+  mode: HabitBaseMode
+  tagIds?: string[]
+  updatedAt: string
+}
+
 export interface UserHabitProfile {
   schemaVersion: 1
   updatedAt: string
@@ -70,6 +80,8 @@ export interface UserHabitProfile {
   summaries: HabitSummary[]
   skills: HabitSkill[]
   excludedSessions: string[]
+  /** Per-session habit-base selections (sessionId -> choice). */
+  sessionBases?: Record<string, SessionBaseChoice>
 }
 
 /** Lightweight behavioral signals collected during a session. */

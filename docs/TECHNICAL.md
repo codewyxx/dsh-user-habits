@@ -98,13 +98,15 @@ M1 已实现：
 - 展示习惯标签列表；
 - 支持标签启用/禁用/删除；
 - 展示偏好摘要；
+- 新建会话基底选择器（`conversation.input.dock`，仅空白会话显示）；
+- 通过 host 动态 system-prompt section 注入所选习惯基底；
 - 中英文案。
 
 待实现：
 
 - 标签编辑（文本/置信度）；
+- 自定义标签选择器；
 - Skill 管理 UI；
-- 新建会话基底选择器；
 - 注入状态提示与一键关闭。
 
 ### 3.3 Core 共享区（`src/core/`）
@@ -283,6 +285,8 @@ draft → deleted
 | POST | `/api/dsh-user-habits/tags/:id/disable` | 禁用标签 |
 | POST | `/api/dsh-user-habits/tags/:id/enable` | 启用标签 |
 | POST | `/api/dsh-user-habits/sessions/:id/extract` | 手动触发提取 |
+| GET | `/api/dsh-user-habits/sessions/:id/base` | 查询会话习惯基底选择 |
+| POST | `/api/dsh-user-habits/sessions/:id/base` | 设置会话习惯基底选择 |
 
 待实现：
 
@@ -308,7 +312,7 @@ draft → deleted
 - [x] 实现空闲触发 + 规则提取与合并；
 - [x] 实现手动触发提取 API；
 - [x] 实现设置页标签管理 UI（一级设置分区）；
-- [ ] 实现新建会话“使用/不使用核心基底”；
+- [x] 实现新建会话“使用/不使用核心基底”选择器；
 - [ ] 本地 `dsh plugin add link:` 验证。
 
 ## 11. 构建与验证

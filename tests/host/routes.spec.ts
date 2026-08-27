@@ -64,6 +64,8 @@ function deps(overrides: Partial<HabitsRouteDeps> = {}): HabitsRouteDeps {
     setTagStatus: async () => ({ ok: true }),
     deleteTag: async () => ({ ok: true }),
     updateTag: async () => ({ ok: true }),
+    getSessionBase: async () => ({ ok: false, error: 'not found' }),
+    setSessionBase: async () => ({ ok: true }),
     ...overrides,
   }
 }

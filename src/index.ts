@@ -1,14 +1,14 @@
-/**
- * dsh-user-habits — host half.
+﻿/**
+ * dsh-user-habits 閳?host half.
  *
  * M1 uses the official DSH host session service (`@deepseek-ai/dsh-session`):
  *
  * - `ctx.sessions` is a `SessionStore` (`list()`, `get()`, `create()`, ...);
  * - lifecycle events:
- *   - `session/created`  — a session entered the store;
- *   - `session/disposed` — a session left the store (host-side "session ended");
- *   - `session/event`    — every append to a session log (activity + signals);
- *   - `session/flush`    — durability checkpoint.
+ *   - `session/created`  閳?a session entered the store;
+ *   - `session/disposed` 閳?a session left the store (host-side "session ended");
+ *   - `session/event`    閳?every append to a session log (activity + signals);
+ *   - `session/flush`    閳?durability checkpoint.
  *
  * M1 scope:
  * - track session archives in memory + persist to local JSON;
@@ -19,7 +19,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { clampConfidence, DEFAULT_SETTINGS } from './core/confidence.ts'
+import type {} from '@deepseek-ai/dsh-system-prompt'
+import { clampConfidence, DEFAULT_SETTINGS, pickCoreTags } from './core/confidence.ts'
+import { formatInjection, pickSummary } from './core/injection.ts'
 import { mergeExtraction } from './core/merge.ts'
 import type { SessionHabitArchive, SessionSignals, UserHabitProfile } from './core/types.ts'
 import { RuleBasedExtractor } from './host/extractor.ts'
@@ -27,6 +29,9 @@ import { JsonUserHabitsStore } from './host/json-store.ts'
 import { makeRoutes } from './host/routes.ts'
 
 export const name = 'user-habits'
+
+/** Required host services. */
+export const inject = ['systemPrompt']
 
 const POLL_INTERVAL_MS = 30_000
 
@@ -72,6 +77,10 @@ export function apply(ctx: Context): void {
   const extractor = new RuleBasedExtractor()
   const archives = new Map<string, SessionHabitArchive>()
   const finalizing = new Set<string>()
+  let profileCache: UserHabitProfile | undefined
+  void store.loadProfile().then((profile) => {
+    profileCache = profile
+  })
 
   const upsertSignals = (session: Session, event: SessionEvent): void => {
     const id = sessionIdOf(session)
@@ -109,6 +118,7 @@ export function apply(ctx: Context): void {
       const now = new Date().toISOString()
       const nextProfile = mergeExtraction(profile, result, id, now, archive.projectId)
       await store.saveProfile(nextProfile)
+        profileCache = nextProfile
 
       archive.status = 'extracted'
       archive.extractedAt = now
@@ -149,6 +159,7 @@ export function apply(ctx: Context): void {
     const profile = await store.loadProfile()
     mutator(profile)
     await store.saveProfile(profile)
+    profileCache = profile
   }
 
   // Route family: health, tags, summaries, tag management, manual extraction.
@@ -197,11 +208,52 @@ export function apply(ctx: Context): void {
         })
         return found ? { ok: true } : { ok: false, error: `tag not found: ${tagId}` }
       },
+        getSessionBase: async (sessionId) => {
+          const profile = await store.loadProfile()
+          const base = profile.sessionBases?.[sessionId]
+          return base ? { ok: true, base } : { ok: false, error: `no habit base set: ${sessionId}` }
+        },
+        setSessionBase: async (sessionId, patch) => {
+          await mutateProfile((profile) => {
+            profile.sessionBases ??= {}
+            profile.sessionBases[sessionId] = {
+              mode: patch.mode,
+              tagIds: patch.tagIds,
+              updatedAt: new Date().toISOString(),
+            }
+          })
+          return { ok: true }
+        },
     }).map((route) => ctx.webServer.register(route))
     return () => {
       for (const dispose of disposers) dispose()
     }
   }, 'user-habits: routes')
+
+    // Habit-base injection: a dynamic system-prompt section that emits the
+    // selected core/custom habit summary for the current session scope.
+    ctx.effect(() => {
+      const disposeSection = ctx.systemPrompt.section({
+        name: 'plugin:dsh-user-habits',
+        order: 160,
+        text: (assembleContext) => {
+          const sessionId = String(assembleContext.scope ?? '')
+          if (sessionId === '' || profileCache === undefined) return ''
+          const base = profileCache.sessionBases?.[sessionId]
+          if (!base || base.mode === 'none') return ''
+          const tags = base.mode === 'custom'
+            ? profileCache.tags.filter((tag) => tag.status === 'active' && base.tagIds?.includes(tag.id))
+            : pickCoreTags(profileCache.tags, DEFAULT_SETTINGS.coreTagLimit)
+          const summary = pickSummary(profileCache.summaries)
+          return formatInjection(summary, tags, {
+            coreTagLimit: DEFAULT_SETTINGS.coreTagLimit,
+          })
+        },
+      })
+      return () => {
+        disposeSection()
+      }
+    }, 'user-habits: system prompt section')
 
   // Idle detection: DSH has no idle event, so poll live sessions and compare
   // the last event timestamp against the configured idle window.

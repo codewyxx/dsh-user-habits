@@ -1,7 +1,7 @@
 /**
  * Browser-side client for the /api/dsh-user-habits host routes.
  */
-import type { HabitSummary, HabitTag } from '../core/types.ts'
+import type { HabitBaseMode, HabitSummary, HabitTag, SessionBaseChoice } from '../core/types.ts'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
@@ -45,5 +45,18 @@ export async function updateTag(tagId: string, patch: { tag?: string; confidence
 export async function extractSession(sessionId: string): Promise<void> {
   await request(`/api/dsh-user-habits/sessions/${encodeURIComponent(sessionId)}/extract`, {
     method: 'POST',
+  })
+}
+
+export async function getSessionBase(sessionId: string): Promise<SessionBaseChoice | undefined> {
+  const body = await request<{ ok: boolean; base?: SessionBaseChoice }>(`/api/dsh-user-habits/sessions/${encodeURIComponent(sessionId)}/base`)
+  return body.base
+}
+
+export async function setSessionBase(sessionId: string, mode: HabitBaseMode, tagIds?: string[]): Promise<void> {
+  await request(`/api/dsh-user-habits/sessions/${encodeURIComponent(sessionId)}/base`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode, tagIds }),
   })
 }
