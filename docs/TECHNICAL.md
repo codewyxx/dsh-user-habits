@@ -71,14 +71,14 @@ dsh-user-habits/
 | `session/event` | 会话日志追加事件，可用于信号采集 |
 | `session/flush` | 持久化检查点，可用于刷新本地存储 |
 
-M1 当前实现：
+当前实现：
 
 - `session/created` 建立内存会话档案；
 - `session/event` 采集工具调用等轻量信号；
-- `session/disposed` 触发规则提取并合并到 profile；
+- `session/disposed` 触发提取并合并到 profile；
 - 空闲检测通过轮询 `ctx.sessions.list()` + 最后事件时间实现，空闲也会触发提取；
 - 本地存储使用 `JsonUserHabitsStore`；
-- 提取器暂用 `RuleBasedExtractor`，后续替换为 LLM 提取。
+- 提取器使用 `LlmExtractor`（读取 session 的 derived messages，调用会话自身的 provider/model 生成标签和摘要），失败时回退到 `RuleBasedExtractor`。
 
 已落地模块：
 
@@ -87,7 +87,8 @@ SessionLifecycleListener   -> src/index.ts
 SignalCollector            -> src/index.ts
 ExtractorOrchestrator      -> src/index.ts + src/host/extractor.ts
 LocalStore                 -> src/host/json-store.ts
-HabitsApiRouter            -> 尚未实现（M2）
+HabitsApiRouter            -> src/host/routes.ts
+LlmExtractor               -> src/host/extractor.ts
 ```
 
 ### 3.2 Browser 半区（`src/client/`）
@@ -187,12 +188,13 @@ $DSH_HOME/plugins/dsh-user-habits/
 
 ### 6.2 完整提取（触发时）
 
-M1 当前使用 `RuleBasedExtractor`：从信号中生成“常用工具”标签和一句摘要，验证闭环。
+M2 当前使用 `LlmExtractor`：读取 session 的 derived messages，调用会话自身的 provider/model，要求模型输出结构化 JSON（tags + summary）；失败时回退到 `RuleBasedExtractor`。
 
 输入：
 
-- 会话上下文摘要（M1 暂用信号统计代替）；
-- 信号统计；
+- 会话 derived messages（最近 30 条）；
+- 会话 requestContext（provider/model）；
+- 信号统计（作为回退输入）；
 - 当前 profile。
 
 输出：
@@ -309,7 +311,7 @@ draft → deleted
 - [x] 实现本地 JSON 存储（`src/host/json-store.ts`）；
 - [x] 接入 host 会话生命周期监听；
 - [x] 实现信号采集；
-- [x] 实现空闲触发 + 规则提取与合并；
+- [x] 实现空闲触发 + LLM 提取（失败回退规则）与合并；
 - [x] 实现手动触发提取 API；
 - [x] 实现设置页标签管理 UI（一级设置分区）；
 - [x] 实现新建会话“使用/不使用核心基底”选择器；

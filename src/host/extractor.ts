@@ -1,12 +1,14 @@
-/**
+﻿/**
  * Habit extraction orchestration (host side).
  *
- * M1 ships a rule-based extractor that turns collected signals into simple
- * tags/summary. This keeps the core loop testable before an LLM extractor is
- * wired in. The interface is the seam where an LLM-backed extractor will slot
- * in later.
+ * M1 ships a rule-based extractor; M2 adds an LLM-backed extractor that reads
+ * the session's derived messages and asks the session's own provider/model to
+ * produce structured tags + a preference summary. When the LLM path is not
+ * available or fails, it falls back to the rule-based extractor.
  */
+import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
+import { clampConfidence } from '../core/confidence.ts'
 import type { ExtractionResult, ExtractedTagInput, SessionHabitArchive } from '../core/types.ts'
 
 export interface ExtractionInput {
@@ -18,11 +20,74 @@ export interface HabitExtractor {
   extract(input: ExtractionInput): Promise<ExtractionResult>
 }
 
+const EXTRACTION_SYSTEM_PROMPT = `You are a behavior-analysis assistant for DeepSeek Harness.
+Read the conversation transcript and extract the user's stable, reusable behavior habits.
+
+Return ONLY a JSON object with this exact shape:
+{
+  "tags": [
+    {
+      "level": "user" | "project" | "scene",
+      "scope": { "projectId": string | null, "scene": "coding" | "writing" | "data" | "ops" | "general" | null },
+      "tag": "short Chinese or English habit description",
+      "confidence": 0.0
+    }
+  ],
+  "summary": "one short paragraph describing the user's preferences"
+}
+
+Rules:
+- tags must be concrete and reusable, not one-off actions;
+- confidence must be between 0 and 1;
+- do not invent facts not supported by the transcript;
+- do not include secrets, keys, or personal data in tags or summary.
+`
+
+function extractJson(text: string): unknown {
+  const trimmed = text.trim()
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(trimmed)
+  const candidate = fenced ? fenced[1] : trimmed
+  const start = candidate.indexOf('{')
+  const end = candidate.lastIndexOf('}')
+  if (start === -1 || end === -1) throw new Error('LLM extraction did not return a JSON object')
+  return JSON.parse(candidate.slice(start, end + 1))
+}
+
+function normalizeResult(value: unknown): ExtractionResult {
+  if (typeof value !== 'object' || value === null) throw new Error('LLM extraction returned a non-object')
+  const record = value as Record<string, unknown>
+  const tags: ExtractedTagInput[] = []
+  if (Array.isArray(record.tags)) {
+    for (const item of record.tags) {
+      if (typeof item !== 'object' || item === null) continue
+      const tagRecord = item as Record<string, unknown>
+      const level = tagRecord.level === 'project' || tagRecord.level === 'scene' ? tagRecord.level : 'user'
+      const scopeRecord = (typeof tagRecord.scope === 'object' && tagRecord.scope !== null)
+        ? tagRecord.scope as Record<string, unknown>
+        : {}
+      const scene = scopeRecord.scene === 'coding' || scopeRecord.scene === 'writing' || scopeRecord.scene === 'data' || scopeRecord.scene === 'ops'
+        ? scopeRecord.scene
+        : scopeRecord.scene === 'general' ? 'general' : null
+      const tag = typeof tagRecord.tag === 'string' ? tagRecord.tag.trim() : ''
+      const confidence = typeof tagRecord.confidence === 'number' ? tagRecord.confidence : 0.5
+      if (tag === '') continue
+      tags.push({
+        level,
+        scope: {
+          projectId: typeof scopeRecord.projectId === 'string' ? scopeRecord.projectId : null,
+          scene,
+        },
+        tag,
+        confidence: clampConfidence(confidence),
+      })
+    }
+  }
+  const summary = typeof record.summary === 'string' ? record.summary.trim() : undefined
+  return { tags, summary }
+}
+
 /**
  * Rule-based MVP extractor.
- *
- * TODO(M2): replace/augment with an LLM extractor that reads session events and
- * produces user/project/scene tags plus a preference summary.
  */
 export class RuleBasedExtractor implements HabitExtractor {
   async extract(input: ExtractionInput): Promise<ExtractionResult> {
@@ -43,5 +108,46 @@ export class RuleBasedExtractor implements HabitExtractor {
       : undefined
 
     return { tags, summary }
+  }
+}
+
+/**
+ * LLM-backed extractor with rule-based fallback.
+ */
+export class LlmExtractor implements HabitExtractor {
+  constructor(
+    private readonly stream: (options: GenerateOptions) => AsyncIterable<StreamChunk>,
+    private readonly fallback: HabitExtractor = new RuleBasedExtractor(),
+    private readonly logger?: { warn(message: string): void },
+  ) {}
+
+  async extract(input: ExtractionInput): Promise<ExtractionResult> {
+    const requestContext = input.session.requestContext()
+    const messages = input.session.deriveMessages().slice(-30)
+    if (!requestContext || messages.length === 0) {
+      return this.fallback.extract(input)
+    }
+
+    try {
+      let text = ''
+      for await (const chunk of this.stream({
+        provider: requestContext.provider,
+        model: requestContext.model,
+        system: EXTRACTION_SYSTEM_PROMPT,
+        messages,
+        temperature: 0.2,
+        maxTokens: 1000,
+      })) {
+        if (chunk.type === 'text-delta') text += chunk.text
+        if (chunk.type === 'finish' && chunk.reason.kind === 'error') {
+          throw new Error(`LLM extraction finished with error: ${chunk.reason.failure.message}`)
+        }
+      }
+      const parsed = extractJson(text)
+      return normalizeResult(parsed)
+    } catch (error) {
+      this.logger?.warn(`[user-habits] LLM extraction failed, falling back to rules: ${error instanceof Error ? error.message : String(error)}`)
+      return this.fallback.extract(input)
+    }
   }
 }

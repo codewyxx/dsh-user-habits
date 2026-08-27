@@ -1,14 +1,14 @@
 ﻿/**
- * dsh-user-habits 閳?host half.
+ * dsh-user-habits 闁?host half.
  *
  * M1 uses the official DSH host session service (`@deepseek-ai/dsh-session`):
  *
  * - `ctx.sessions` is a `SessionStore` (`list()`, `get()`, `create()`, ...);
  * - lifecycle events:
- *   - `session/created`  閳?a session entered the store;
- *   - `session/disposed` 閳?a session left the store (host-side "session ended");
- *   - `session/event`    閳?every append to a session log (activity + signals);
- *   - `session/flush`    閳?durability checkpoint.
+ *   - `session/created`  闁?a session entered the store;
+ *   - `session/disposed` 闁?a session left the store (host-side "session ended");
+ *   - `session/event`    闁?every append to a session log (activity + signals);
+ *   - `session/flush`    闁?durability checkpoint.
  *
  * M1 scope:
  * - track session archives in memory + persist to local JSON;
@@ -24,7 +24,7 @@ import { clampConfidence, DEFAULT_SETTINGS, pickCoreTags } from './core/confiden
 import { formatInjection, pickSummary } from './core/injection.ts'
 import { mergeExtraction } from './core/merge.ts'
 import type { SessionHabitArchive, SessionSignals, UserHabitProfile } from './core/types.ts'
-import { RuleBasedExtractor } from './host/extractor.ts'
+import { LlmExtractor, RuleBasedExtractor } from './host/extractor.ts'
 import { JsonUserHabitsStore } from './host/json-store.ts'
 import { makeRoutes } from './host/routes.ts'
 
@@ -74,7 +74,11 @@ function makeArchive(session: Session): SessionHabitArchive {
 /** Apply the host half of dsh-user-habits. */
 export function apply(ctx: Context): void {
   const store = new JsonUserHabitsStore()
-  const extractor = new RuleBasedExtractor()
+  const extractor = new LlmExtractor(
+    (options) => ctx.llm.stream(options),
+    new RuleBasedExtractor(),
+    { warn: (message) => ctx.logger.warn(message) },
+  )
   const archives = new Map<string, SessionHabitArchive>()
   const finalizing = new Set<string>()
   let profileCache: UserHabitProfile | undefined
