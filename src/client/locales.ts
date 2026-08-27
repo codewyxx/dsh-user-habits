@@ -26,6 +26,13 @@ export type DshUserHabitsKey =
   | 'selector.injected'
   | 'selector.disableInjection'
   | 'selector.emptyTags'
+  | 'settings.edit'
+  | 'settings.cancel'
+  | 'settings.save'
+  | 'settings.decayTitle'
+  | 'settings.saveSettings'
+  | 'settings.decayDays'
+  | 'settings.decayFactor'
 
 export const zh: Record<DshUserHabitsKey, string> = {
   'settings.title': '用户习惯基底',
@@ -49,6 +56,13 @@ export const zh: Record<DshUserHabitsKey, string> = {
   'selector.injected': '已注入习惯基底',
   'selector.disableInjection': '关闭注入',
   'selector.emptyTags': '暂无可用标签',
+  'settings.edit': '编辑',
+  'settings.cancel': '取消',
+  'settings.save': '保存',
+  'settings.decayTitle': '衰减设置',
+  'settings.saveSettings': '保存设置',
+  'settings.decayDays': 'decayDays',
+  'settings.decayFactor': 'decayFactor',
 }
 
 export const en: Record<DshUserHabitsKey, string> = {
@@ -73,4 +87,11 @@ export const en: Record<DshUserHabitsKey, string> = {
   'selector.injected': 'Habit base injected',
   'selector.disableInjection': 'Disable injection',
   'selector.emptyTags': 'No available tags',
+  'settings.edit': 'Edit',
+  'settings.cancel': 'Cancel',
+  'settings.save': 'Save',
+  'settings.decayTitle': 'Decay Settings',
+  'settings.saveSettings': 'Save settings',
+  'settings.decayDays': 'decayDays',
+  'settings.decayFactor': 'decayFactor',
 }

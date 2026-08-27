@@ -82,6 +82,8 @@ export interface UserHabitProfile {
   excludedSessions: string[]
   /** Per-session habit-base selections (sessionId -> choice). */
   sessionBases?: Record<string, SessionBaseChoice>
+  /** User-tunable plugin settings (merged over DEFAULT_SETTINGS). */
+  settings?: Partial<UserHabitsSettings>
 }
 
 /** Lightweight behavioral signals collected during a session. */

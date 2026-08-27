@@ -1,14 +1,14 @@
 ﻿/**
- * dsh-user-habits 闁?host half.
+ * dsh-user-habits 闂?host half.
  *
  * M1 uses the official DSH host session service (`@deepseek-ai/dsh-session`):
  *
  * - `ctx.sessions` is a `SessionStore` (`list()`, `get()`, `create()`, ...);
  * - lifecycle events:
- *   - `session/created`  闁?a session entered the store;
- *   - `session/disposed` 闁?a session left the store (host-side "session ended");
- *   - `session/event`    闁?every append to a session log (activity + signals);
- *   - `session/flush`    闁?durability checkpoint.
+ *   - `session/created`  闂?a session entered the store;
+ *   - `session/disposed` 闂?a session left the store (host-side "session ended");
+ *   - `session/event`    闂?every append to a session log (activity + signals);
+ *   - `session/flush`    闂?durability checkpoint.
  *
  * M1 scope:
  * - track session archives in memory + persist to local JSON;
@@ -23,7 +23,7 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import { clampConfidence, DEFAULT_SETTINGS, pickCoreTags } from './core/confidence.ts'
 import { formatInjection, pickSummary } from './core/injection.ts'
 import { mergeExtraction } from './core/merge.ts'
-import type { SessionHabitArchive, SessionSignals, UserHabitProfile } from './core/types.ts'
+import type { SessionHabitArchive, SessionSignals, UserHabitProfile, UserHabitsSettings } from './core/types.ts'
 import { LlmExtractor, RuleBasedExtractor } from './host/extractor.ts'
 import { JsonUserHabitsStore } from './host/json-store.ts'
 import { makeRoutes } from './host/routes.ts'
@@ -31,7 +31,7 @@ import { makeRoutes } from './host/routes.ts'
 export const name = 'user-habits'
 
 /** Required host services. */
-export const inject = ['systemPrompt']
+export const inject = ['systemPrompt', 'llm', 'webServer', 'sessions']
 
 const POLL_INTERVAL_MS = 30_000
 
@@ -228,6 +228,37 @@ export function apply(ctx: Context): void {
           })
           return { ok: true }
         },
+          getSettings: async () => {
+            const profile = await store.loadProfile()
+            return profile.settings ?? {}
+          },
+          updateSettings: async (patch: Partial<UserHabitsSettings>) => {
+            await mutateProfile((profile) => {
+              profile.settings ??= {}
+              Object.assign(profile.settings, patch)
+            })
+            return { ok: true }
+          },
+            listSkills: async () => {
+              const profile = await store.loadProfile()
+              return profile.skills
+            },
+            approveSkill: async (skillId) => {
+              let found = false
+              await mutateProfile((profile) => {
+                const skill = profile.skills.find((candidate) => candidate.id === skillId && candidate.status !== 'deleted')
+                if (skill) { skill.status = 'enabled'; found = true }
+              })
+              return found ? { ok: true } : { ok: false, error: `skill not found: ${skillId}` }
+            },
+            deleteSkill: async (skillId) => {
+              let found = false
+              await mutateProfile((profile) => {
+                const skill = profile.skills.find((candidate) => candidate.id === skillId && candidate.status !== 'deleted')
+                if (skill) { skill.status = 'deleted'; found = true }
+              })
+              return found ? { ok: true } : { ok: false, error: `skill not found: ${skillId}` }
+            },
     }).map((route) => ctx.webServer.register(route))
     return () => {
       for (const dispose of disposers) dispose()

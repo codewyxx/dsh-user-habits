@@ -28,6 +28,7 @@ export class MemoryUserHabitsStore implements UserHabitsStore {
       skills: [],
       excludedSessions: [],
       sessionBases: {},
+      settings: {},
     }
   }
 

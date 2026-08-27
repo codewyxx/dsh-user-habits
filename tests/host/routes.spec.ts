@@ -66,6 +66,11 @@ function deps(overrides: Partial<HabitsRouteDeps> = {}): HabitsRouteDeps {
     updateTag: async () => ({ ok: true }),
     getSessionBase: async () => ({ ok: false, error: 'not found' }),
     setSessionBase: async () => ({ ok: true }),
+    getSettings: async () => ({}),
+    updateSettings: async () => ({ ok: true }),
+    listSkills: async () => [],
+    approveSkill: async () => ({ ok: true }),
+    deleteSkill: async () => ({ ok: true }),
     ...overrides,
   }
 }

@@ -1,7 +1,7 @@
 /**
  * Browser-side client for the /api/dsh-user-habits host routes.
  */
-import type { HabitBaseMode, HabitSummary, HabitTag, SessionBaseChoice } from '../core/types.ts'
+import type { HabitBaseMode, HabitSkill, HabitSummary, HabitTag, SessionBaseChoice, UserHabitsSettings } from '../core/types.ts'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
@@ -58,5 +58,35 @@ export async function setSessionBase(sessionId: string, mode: HabitBaseMode, tag
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ mode, tagIds }),
+  })
+}
+
+export async function getSettings(): Promise<Partial<UserHabitsSettings>> {
+  const body = await request<{ settings: Partial<UserHabitsSettings> }>('/api/dsh-user-habits/settings')
+  return body.settings
+}
+
+export async function updateSettings(patch: Partial<UserHabitsSettings>): Promise<void> {
+  await request('/api/dsh-user-habits/settings', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+}
+
+export async function listSkills(): Promise<HabitSkill[]> {
+  const body = await request<{ skills: HabitSkill[] }>('/api/dsh-user-habits/skills')
+  return body.skills
+}
+
+export async function approveSkill(skillId: string): Promise<void> {
+  await request(`/api/dsh-user-habits/skills/${encodeURIComponent(skillId)}/approve`, {
+    method: 'POST',
+  })
+}
+
+export async function deleteSkill(skillId: string): Promise<void> {
+  await request(`/api/dsh-user-habits/skills/${encodeURIComponent(skillId)}/delete`, {
+    method: 'POST',
   })
 }

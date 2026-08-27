@@ -103,12 +103,14 @@ M1 已实现：
 - 自定义标签选择器（勾选具体标签注入）；
 - 活跃会话内显示“已注入习惯基底”并可一键关闭注入；
 - 通过 host 动态 system-prompt section 注入所选习惯基底；
+- 标签编辑（文本/置信度）；
+- Skill 草稿列表 / 启用 / 删除；
+- 置信度衰减设置（decayDays / decayFactor）；
 - 中英文案。
 
 待实现：
 
-- 标签编辑（文本/置信度）；
-- Skill 管理 UI。
+- Skill 自动生成（host 侧生成逻辑）。
 
 ### 3.3 Core 共享区（`src/core/`）
 
@@ -289,14 +291,17 @@ draft → deleted
 | POST | `/api/dsh-user-habits/sessions/:id/extract` | 手动触发提取 |
 | GET | `/api/dsh-user-habits/sessions/:id/base` | 查询会话习惯基底选择 |
 | POST | `/api/dsh-user-habits/sessions/:id/base` | 设置会话习惯基底选择 |
+| GET | `/api/dsh-user-habits/settings` | 查询插件设置 |
+| PUT | `/api/dsh-user-habits/settings` | 更新插件设置 |
+| GET | `/api/dsh-user-habits/skills` | 查询 Skill 草稿 |
+| POST | `/api/dsh-user-habits/skills/:id/approve` | 审核启用 Skill |
+| POST | `/api/dsh-user-habits/skills/:id/delete` | 删除 Skill |
 
 待实现：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | PUT | `/api/dsh-user-habits/summaries/:id` | 保存/编辑摘要 |
-| GET | `/api/dsh-user-habits/skills` | 查询 Skill 草稿 |
-| POST | `/api/dsh-user-habits/skills/:id/approve` | 审核启用 |
 | POST | `/api/dsh-user-habits/sessions/:id/exclude` | 会话豁免 |
 
 安全：
@@ -317,7 +322,10 @@ draft → deleted
 - [x] 实现新建会话“使用/不使用核心基底”选择器；
 - [x] 实现自定义标签选择器；
 - [x] 实现注入状态提示与一键关闭；
-- [ ] 本地 `dsh plugin add link:` 验证。
+- [x] 实现标签编辑（文本/置信度）；
+- [x] 实现 Skill 草稿列表 / 启用 / 删除；
+- [x] 实现置信度衰减设置（decayDays / decayFactor）；
+- [x] 本地 `dsh plugin add link:` 安装与 `--dump-config` 挂载验证。
 
 ## 11. 构建与验证
 

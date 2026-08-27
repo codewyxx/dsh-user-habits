@@ -16,7 +16,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import type { HabitBaseMode, SessionBaseChoice, UserHabitProfile } from '../core/types.ts'
+import type { HabitBaseMode, HabitSkill, SessionBaseChoice, UserHabitProfile, UserHabitsSettings } from '../core/types.ts'
 
 export const API_PREFIX = '/api/dsh-user-habits'
 
@@ -24,6 +24,8 @@ export const ROUTES = {
   health: `${API_PREFIX}/health`,
   tags: `${API_PREFIX}/tags`,
   summaries: `${API_PREFIX}/summaries`,
+  skills: `${API_PREFIX}/skills`,
+  settings: `${API_PREFIX}/settings`,
   sessionExtract: `${API_PREFIX}/sessions/:id/extract`,
   sessionBase: `${API_PREFIX}/sessions/:id/base`,
 } as const
@@ -46,6 +48,11 @@ export interface HabitsRouteDeps {
   updateTag(tagId: string, patch: TagPatch): Promise<{ ok: boolean; error?: string }>
   getSessionBase(sessionId: string): Promise<{ ok: boolean; base?: SessionBaseChoice; error?: string }>
   setSessionBase(sessionId: string, patch: SessionBasePatch): Promise<{ ok: boolean; error?: string }>
+  getSettings(): Promise<Partial<UserHabitsSettings>>
+  updateSettings(patch: Partial<UserHabitsSettings>): Promise<{ ok: boolean; error?: string }>
+  listSkills(): Promise<HabitSkill[]>
+  approveSkill(skillId: string): Promise<{ ok: boolean; error?: string }>
+  deleteSkill(skillId: string): Promise<{ ok: boolean; error?: string }>
 }
 
 function isLoopback(req: IncomingMessage): boolean {
@@ -90,6 +97,27 @@ async function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: Serve
     return
   }
 
+  if (req.method === 'GET' && pathname === ROUTES.settings) {
+    try {
+      const settings = await deps.getSettings()
+      writeJson(res, 200, { settings })
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+
+  if (req.method === 'PUT' && pathname === ROUTES.settings) {
+    try {
+      const body = (await readJsonBody(req)) as Partial<UserHabitsSettings>
+      const result = await deps.updateSettings(body)
+      writeJson(res, result.ok ? 200 : 400, result)
+    } catch (error) {
+      writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+
   if (req.method === 'GET' && pathname === ROUTES.tags) {
     try {
       const profile = await deps.loadProfile()
@@ -104,6 +132,31 @@ async function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: Serve
     try {
       const profile = await deps.loadProfile()
       writeJson(res, 200, { summaries: profile.summaries })
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+
+  if (req.method === 'GET' && pathname === ROUTES.skills) {
+    try {
+      const skills = await deps.listSkills()
+      writeJson(res, 200, { skills })
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+
+  const skillActionMatch = /^\/api\/dsh-user-habits\/skills\/([^/]+)\/(approve|delete)$/.exec(pathname)
+  if (skillActionMatch && req.method === 'POST') {
+    const skillId = decodeURIComponent(skillActionMatch[1] ?? '')
+    const action = skillActionMatch[2]
+    try {
+      const result = action === 'approve'
+        ? await deps.approveSkill(skillId)
+        : await deps.deleteSkill(skillId)
+      writeJson(res, result.ok ? 200 : 404, result)
     } catch (error) {
       writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
     }
