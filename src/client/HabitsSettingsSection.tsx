@@ -1,4 +1,4 @@
-/**
+﻿/**
  * First-level settings section for dsh-user-habits.
  *
  * Shows habit tags, preference summaries, skill drafts, and plugin settings.
@@ -59,6 +59,7 @@ export interface HabitsSettingsFace {
   excludeSession(sessionId: string): Promise<void>
   unexcludeSession(sessionId: string): Promise<void>
   updateSummary(summaryId: string, content: string): Promise<void>
+  extractSession(sessionId: string): Promise<void>
 }
 
 export class HabitsSettingsController {
@@ -147,6 +148,11 @@ export class HabitsSettingsController {
     await this.refresh()
   }
 
+  async extractSession(sessionId: string): Promise<void> {
+    await api.extractSession(sessionId)
+    await this.refresh()
+  }
+
   inject(): HabitsSettingsFace {
     return {
       hooks: { habitsSettings: this.store },
@@ -160,6 +166,7 @@ export class HabitsSettingsController {
       excludeSession: (sessionId) => this.excludeSession(sessionId),
       unexcludeSession: (sessionId) => this.unexcludeSession(sessionId),
       updateSummary: (summaryId, content) => this.updateSummary(summaryId, content),
+      extractSession: (sessionId) => this.extractSession(sessionId),
     }
   }
 
@@ -176,6 +183,7 @@ export type HabitsSettingsSectionProps =
 export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactNode {
   const { t } = props
   const state = props.useHabitsSettings((snapshot) => snapshot)
+  const currentSessionId = props.useSessions((snapshot) => snapshot.current)
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTag, setEditTag] = useState('')
@@ -229,7 +237,13 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
         {t('settings.refresh')}
       </button>
 
-      {state.error ? <p style={styles.error}>{t('settings.error')}: {state.error}</p> : null}
+        {currentSessionId ? (
+          <button type="button" style={styles.refresh} onClick={() => { void props.extractSession(currentSessionId) }}>
+            提取当前会话
+          </button>
+        ) : null}
+
+        {state.error ? <p style={styles.error}>{t('settings.error')}: {state.error}</p> : null}
       {state.loading ? <p>{t('settings.loading')}</p> : null}
 
       <section>
@@ -249,7 +263,7 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
                 <>
                   <span style={styles.tagText}>{tag.tag}</span>
                   <span style={styles.tagMeta}>
-                    {tag.level} · {Math.round(tag.confidence * 100)}% · ×{tag.occurrences}
+                    {tag.level} 路 {Math.round(tag.confidence * 100)}% 路 脳{tag.occurrences}
                   </span>
                   <span style={styles.actions}>
                     <button type="button" onClick={() => startEdit(tag)}>{t('settings.edit')}</button>
@@ -285,13 +299,13 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
                     value={editSummaryContent}
                     onChange={(event) => setEditSummaryContent(event.target.value)}
                   />
-                  <button type="button" onClick={() => saveSummary(summary.id)}>保存</button>
-                  <button type="button" onClick={() => setEditingSummaryId(null)}>取消</button>
+                  <button type="button" onClick={() => saveSummary(summary.id)}>淇濆瓨</button>
+                  <button type="button" onClick={() => setEditingSummaryId(null)}>鍙栨秷</button>
                 </div>
               ) : (
                 <>
                   <p>{summary.content}</p>
-                  <button type="button" onClick={() => startEditSummary(summary)}>编辑</button>
+                  <button type="button" onClick={() => startEditSummary(summary)}>缂栬緫</button>
                 </>
               )}
             </li>
@@ -300,18 +314,18 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
       </section>
 
       <section>
-        <h3 style={styles.subheading}>Skill 草稿</h3>
-        {!state.loading && state.skills.length === 0 ? <p>暂无 Skill 草稿</p> : null}
+        <h3 style={styles.subheading}>Skill 鑽夌</h3>
+        {!state.loading && state.skills.length === 0 ? <p>鏆傛棤 Skill 鑽夌</p> : null}
         <ul style={styles.list}>
           {state.skills.map((skill) => (
             <li key={skill.id} style={styles.summaryRow}>
-              <p><strong>{skill.title}</strong> · {skill.status}</p>
+              <p><strong>{skill.title}</strong> 路 {skill.status}</p>
               <p>{skill.description}</p>
               <span style={styles.actions}>
                 {skill.status !== 'enabled' ? (
-                  <button type="button" onClick={() => { void props.approveSkill(skill.id) }}>启用</button>
+                  <button type="button" onClick={() => { void props.approveSkill(skill.id) }}>鍚敤</button>
                 ) : null}
-                <button type="button" onClick={() => { void props.deleteSkill(skill.id) }}>删除</button>
+                <button type="button" onClick={() => { void props.deleteSkill(skill.id) }}>鍒犻櫎</button>
               </span>
             </li>
           ))}
@@ -319,7 +333,7 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
       </section>
 
       <section>
-        <h3 style={styles.subheading}>豁免会话</h3>
+        <h3 style={styles.subheading}>璞佸厤浼氳瘽</h3>
         <div style={styles.settingsGrid}>
           <input
             style={styles.input}
@@ -336,14 +350,14 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
               }
             }}
           >
-            添加豁免
+            娣诲姞璞佸厤
           </button>
         </div>
         <ul style={styles.list}>
           {state.excludedSessions.map((sessionId) => (
             <li key={sessionId} style={styles.summaryRow}>
               <span>{sessionId}</span>
-              <button type="button" onClick={() => { void props.unexcludeSession(sessionId) }}>移除</button>
+              <button type="button" onClick={() => { void props.unexcludeSession(sessionId) }}>绉婚櫎</button>
             </li>
           ))}
         </ul>
