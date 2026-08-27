@@ -20,9 +20,10 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import { clampConfidence, DEFAULT_SETTINGS, pickCoreTags } from './core/confidence.ts'
+import { applyProfileDecay, clampConfidence, DEFAULT_SETTINGS, pickCoreTags, resolveSettings } from './core/confidence.ts'
 import { formatInjection, pickSummary } from './core/injection.ts'
 import { mergeExtraction } from './core/merge.ts'
+import { upsertSkillDraft } from './core/skill.ts'
 import type { SessionHabitArchive, SessionSignals, UserHabitProfile, UserHabitsSettings } from './core/types.ts'
 import { LlmExtractor, RuleBasedExtractor } from './host/extractor.ts'
 import { JsonUserHabitsStore } from './host/json-store.ts'
@@ -83,7 +84,7 @@ export function apply(ctx: Context): void {
   const finalizing = new Set<string>()
   let profileCache: UserHabitProfile | undefined
   void store.loadProfile().then((profile) => {
-    profileCache = profile
+    profileCache = applyProfileDecay(profile, new Date().toISOString(), resolveSettings(profile))
   })
 
   const upsertSignals = (session: Session, event: SessionEvent): void => {
@@ -108,7 +109,8 @@ export function apply(ctx: Context): void {
     finalizing.add(id)
     try {
       const profile = await store.loadProfile()
-      if (profile.excludedSessions.includes(id)) {
+        const decayedProfile = applyProfileDecay(profile, new Date().toISOString(), resolveSettings(profile))
+      if (decayedProfile.excludedSessions.includes(id)) {
         const archive = archives.get(id) ?? (await store.loadSessionArchive(id)) ?? makeArchive(session)
         archive.status = 'skipped'
         await store.saveSessionArchive(archive)
@@ -120,7 +122,7 @@ export function apply(ctx: Context): void {
 
       const result = await extractor.extract({ session, archive })
       const now = new Date().toISOString()
-      const nextProfile = mergeExtraction(profile, result, id, now, archive.projectId)
+      const nextProfile = mergeExtraction(decayedProfile, result, id, now, archive.projectId)
       await store.saveProfile(nextProfile)
         profileCache = nextProfile
 
@@ -163,7 +165,7 @@ export function apply(ctx: Context): void {
     const profile = await store.loadProfile()
     mutator(profile)
     await store.saveProfile(profile)
-    profileCache = profile
+    profileCache = applyProfileDecay(profile, new Date().toISOString(), resolveSettings(profile))
   }
 
   // Route family: health, tags, summaries, tag management, manual extraction.
@@ -214,6 +216,7 @@ export function apply(ctx: Context): void {
       },
         getSessionBase: async (sessionId) => {
           const profile = await store.loadProfile()
+        const decayedProfile = applyProfileDecay(profile, new Date().toISOString(), resolveSettings(profile))
           const base = profile.sessionBases?.[sessionId]
           return base ? { ok: true, base } : { ok: false, error: `no habit base set: ${sessionId}` }
         },
@@ -230,6 +233,7 @@ export function apply(ctx: Context): void {
         },
           getSettings: async () => {
             const profile = await store.loadProfile()
+        const decayedProfile = applyProfileDecay(profile, new Date().toISOString(), resolveSettings(profile))
             return profile.settings ?? {}
           },
           updateSettings: async (patch: Partial<UserHabitsSettings>) => {
@@ -241,6 +245,7 @@ export function apply(ctx: Context): void {
           },
             listSkills: async () => {
               const profile = await store.loadProfile()
+        const decayedProfile = applyProfileDecay(profile, new Date().toISOString(), resolveSettings(profile))
               return profile.skills
             },
             approveSkill: async (skillId) => {
@@ -259,6 +264,34 @@ export function apply(ctx: Context): void {
               })
               return found ? { ok: true } : { ok: false, error: `skill not found: ${skillId}` }
             },
+              listExcludedSessions: async () => {
+                const profile = await store.loadProfile()
+                return profile.excludedSessions
+              },
+              excludeSession: async (sessionId) => {
+                await mutateProfile((profile) => {
+                  if (!profile.excludedSessions.includes(sessionId)) profile.excludedSessions.push(sessionId)
+                })
+                return { ok: true }
+              },
+              unexcludeSession: async (sessionId) => {
+                await mutateProfile((profile) => {
+                  profile.excludedSessions = profile.excludedSessions.filter((id) => id !== sessionId)
+                })
+                return { ok: true }
+              },
+              updateSummary: async (summaryId, content) => {
+                let found = false
+                await mutateProfile((profile) => {
+                  const summary = profile.summaries.find((candidate) => candidate.id === summaryId && candidate.status !== 'disabled')
+                  if (summary) {
+                    summary.content = content
+                    summary.updatedAt = new Date().toISOString()
+                    found = true
+                  }
+                })
+                return found ? { ok: true } : { ok: false, error: `summary not found: ${summaryId}` }
+              },
     }).map((route) => ctx.webServer.register(route))
     return () => {
       for (const dispose of disposers) dispose()

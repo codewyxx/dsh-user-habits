@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
 import {
   applyDecay,
   applyOccurrence,
+  applyProfileDecay,
   clampConfidence,
   DEFAULT_SETTINGS,
   mergeConfidence,
@@ -13,7 +14,7 @@ const BASE: HabitTag = {
   id: 'tag_001',
   level: 'user',
   scope: { projectId: null, scene: 'coding' },
-  tag: '偏好中文注释',
+  tag: '鍋忓ソ涓枃娉ㄩ噴',
   confidence: 0.8,
   occurrences: 1,
   sourceSessions: ['s1'],
@@ -55,14 +56,27 @@ describe('confidence helpers', () => {
     expect(decayed.confidence).toBe(edited.confidence)
   })
 
-  it('pickCoreTags returns active high-confidence tags sorted by confidence', () => {
-    const tags: HabitTag[] = [
-      { ...BASE, id: 'a', confidence: 0.4, status: 'active' },
-      { ...BASE, id: 'b', confidence: 0.9, status: 'active' },
-      { ...BASE, id: 'c', confidence: 0.7, status: 'disabled' },
-      { ...BASE, id: 'd', confidence: 0.8, status: 'active' },
-    ]
-    const picked = pickCoreTags(tags, 2)
-    expect(picked.map((tag) => tag.id)).toEqual(['b', 'd'])
-  })
+    it('pickCoreTags returns active high-confidence tags sorted by confidence', () => {
+      const tags: HabitTag[] = [
+        { ...BASE, id: 'a', confidence: 0.4, status: 'active' },
+        { ...BASE, id: 'b', confidence: 0.9, status: 'active' },
+        { ...BASE, id: 'c', confidence: 0.7, status: 'disabled' },
+        { ...BASE, id: 'd', confidence: 0.8, status: 'active' },
+      ]
+      const picked = pickCoreTags(tags, 2)
+      expect(picked.map((tag) => tag.id)).toEqual(['b', 'd'])
+    })
+
+    it('applyProfileDecay decays stale tags in a profile', () => {
+      const profile = {
+        schemaVersion: 1 as const,
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        tags: [{ ...BASE, lastSeenAt: '2026-01-01T00:00:00.000Z', confidence: 0.8 }],
+        summaries: [],
+        skills: [],
+        excludedSessions: [],
+      }
+      const decayed = applyProfileDecay(profile, '2026-02-10T00:00:00.000Z', DEFAULT_SETTINGS)
+      expect(decayed.tags[0]?.confidence).toBeLessThan(0.8)
+    })
 })

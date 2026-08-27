@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { shouldGenerateSkill } from '../../src/core/skill.ts'
-import type { HabitTag, UserHabitProfile } from '../../src/core/types.ts'
+﻿import { describe, expect, it } from 'vitest'
+import { shouldGenerateSkill, upsertSkillDraft } from '../../src/core/skill.ts'
+import type { ExtractionResult, HabitTag, UserHabitProfile } from '../../src/core/types.ts'
 
 function tag(id: string, projectId: string, scene: 'coding', confidence: number, sessions: string[]): HabitTag {
   return {
@@ -48,11 +48,21 @@ describe('skill generation thresholds', () => {
     expect(shouldGenerateSkill(fewSessions, { projectId: 'p1', scene: 'coding' })).toBe(false)
   })
 
-  it('ignores tags from other scopes', () => {
-    const mixed = {
-      ...profile,
-      tags: [...profile.tags, tag('d', 'p2', 'coding', 0.9, ['s9'])],
-    }
-    expect(shouldGenerateSkill(mixed, { projectId: 'p1', scene: 'coding' })).toBe(true)
-  })
+    it('ignores tags from other scopes', () => {
+      const mixed = {
+        ...profile,
+        tags: [...profile.tags, tag('d', 'p2', 'coding', 0.9, ['s9'])],
+      }
+      expect(shouldGenerateSkill(mixed, { projectId: 'p1', scene: 'coding' })).toBe(true)
+    })
+
+    it('upsertSkillDraft adds a draft when thresholds pass', () => {
+      const result: ExtractionResult = {
+        tags: [{ level: 'project', scope: { projectId: 'p1', scene: 'coding' }, tag: '使用 pnpm test', confidence: 0.8 }],
+        summary: '用户喜欢 pnpm test'
+      }
+      const next = upsertSkillDraft(profile, { projectId: 'p1', scene: 'coding' }, result, '2026-01-02T00:00:00.000Z')
+      expect(next.skills).toHaveLength(1)
+      expect(next.skills[0]?.status).toBe('draft')
+    })
 })

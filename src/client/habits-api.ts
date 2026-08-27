@@ -90,3 +90,28 @@ export async function deleteSkill(skillId: string): Promise<void> {
     method: 'POST',
   })
 }
+
+export async function listExcludedSessions(): Promise<string[]> {
+  const body = await request<{ excludedSessions: string[] }>('/api/dsh-user-habits/excluded-sessions')
+  return body.excludedSessions
+}
+
+export async function excludeSession(sessionId: string): Promise<void> {
+  await request(`/api/dsh-user-habits/sessions/${encodeURIComponent(sessionId)}/exclude`, {
+    method: 'POST',
+  })
+}
+
+export async function unexcludeSession(sessionId: string): Promise<void> {
+  await request(`/api/dsh-user-habits/sessions/${encodeURIComponent(sessionId)}/exclude`, {
+    method: 'DELETE',
+  })
+}
+
+export async function updateSummary(summaryId: string, content: string): Promise<void> {
+  await request(`/api/dsh-user-habits/summaries/${encodeURIComponent(summaryId)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ content }),
+  })
+}

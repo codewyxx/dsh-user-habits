@@ -28,6 +28,8 @@ export const ROUTES = {
   settings: `${API_PREFIX}/settings`,
   sessionExtract: `${API_PREFIX}/sessions/:id/extract`,
   sessionBase: `${API_PREFIX}/sessions/:id/base`,
+  sessionExclude: `${API_PREFIX}/sessions/:id/exclude`,
+  excludedSessions: `${API_PREFIX}/excluded-sessions`,
 } as const
 
 export interface TagPatch {
@@ -53,6 +55,10 @@ export interface HabitsRouteDeps {
   listSkills(): Promise<HabitSkill[]>
   approveSkill(skillId: string): Promise<{ ok: boolean; error?: string }>
   deleteSkill(skillId: string): Promise<{ ok: boolean; error?: string }>
+  listExcludedSessions(): Promise<string[]>
+  excludeSession(sessionId: string): Promise<{ ok: boolean; error?: string }>
+  unexcludeSession(sessionId: string): Promise<{ ok: boolean; error?: string }>
+  updateSummary(summaryId: string, content: string): Promise<{ ok: boolean; error?: string }>
 }
 
 function isLoopback(req: IncomingMessage): boolean {
@@ -138,10 +144,34 @@ async function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: Serve
     return
   }
 
+  const summaryMatch = /^\/api\/dsh-user-habits\/summaries\/([^/]+)$/.exec(pathname)
+  if (summaryMatch && req.method === 'PUT') {
+    const summaryId = decodeURIComponent(summaryMatch[1] ?? '')
+    try {
+      const body = (await readJsonBody(req)) as { content?: unknown }
+      const content = typeof body.content === 'string' ? body.content : ''
+      const result = await deps.updateSummary(summaryId, content)
+      writeJson(res, result.ok ? 200 : 404, result)
+    } catch (error) {
+      writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+
   if (req.method === 'GET' && pathname === ROUTES.skills) {
     try {
       const skills = await deps.listSkills()
       writeJson(res, 200, { skills })
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+
+  if (req.method === 'GET' && pathname === ROUTES.excludedSessions) {
+    try {
+      const excluded = await deps.listExcludedSessions()
+      writeJson(res, 200, { excludedSessions: excluded })
     } catch (error) {
       writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
     }
@@ -219,6 +249,29 @@ async function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: Serve
         writeJson(res, result.ok ? 200 : 404, result)
       } catch (error) {
         writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+  }
+
+  const excludeMatch = /^\/api\/dsh-user-habits\/sessions\/([^/]+)\/exclude$/.exec(pathname)
+  if (excludeMatch) {
+    const sessionId = decodeURIComponent(excludeMatch[1] ?? '')
+    if (req.method === 'POST') {
+      try {
+        const result = await deps.excludeSession(sessionId)
+        writeJson(res, result.ok ? 200 : 404, result)
+      } catch (error) {
+        writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+    if (req.method === 'DELETE') {
+      try {
+        const result = await deps.unexcludeSession(sessionId)
+        writeJson(res, result.ok ? 200 : 404, result)
+      } catch (error) {
+        writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
       }
       return
     }

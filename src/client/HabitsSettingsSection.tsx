@@ -41,6 +41,7 @@ export interface HabitsSettingsState {
   tags: HabitTag[]
   summaries: HabitSummary[]
   skills: HabitSkill[]
+  excludedSessions: string[]
   settings: Partial<UserHabitsSettings>
 }
 
@@ -55,6 +56,9 @@ export interface HabitsSettingsFace {
   saveSettings(patch: Partial<UserHabitsSettings>): Promise<void>
   approveSkill(skillId: string): Promise<void>
   deleteSkill(skillId: string): Promise<void>
+  excludeSession(sessionId: string): Promise<void>
+  unexcludeSession(sessionId: string): Promise<void>
+  updateSummary(summaryId: string, content: string): Promise<void>
 }
 
 export class HabitsSettingsController {
@@ -63,6 +67,7 @@ export class HabitsSettingsController {
     tags: [],
     summaries: [],
     skills: [],
+    excludedSessions: [],
     settings: {},
   })
 
@@ -76,19 +81,21 @@ export class HabitsSettingsController {
       draft.error = undefined
     })
     try {
-      const [tags, summaries, skills, settings] = await Promise.all([
+      const [tags, summaries, skills, excludedSessions, settings] = await Promise.all([
         api.listTags(),
         api.listSummaries(),
         api.listSkills(),
+        api.listExcludedSessions(),
         api.getSettings(),
       ])
-      this.store.set({ loading: false, tags, summaries, skills, settings })
+      this.store.set({ loading: false, tags, summaries, skills, excludedSessions, settings })
     } catch (error) {
       this.store.set({
         loading: false,
         tags: [],
         summaries: [],
         skills: [],
+        excludedSessions: [],
         settings: {},
         error: error instanceof Error ? error.message : String(error),
       })
@@ -125,6 +132,21 @@ export class HabitsSettingsController {
     await this.refresh()
   }
 
+  async excludeSession(sessionId: string): Promise<void> {
+    await api.excludeSession(sessionId)
+    await this.refresh()
+  }
+
+  async unexcludeSession(sessionId: string): Promise<void> {
+    await api.unexcludeSession(sessionId)
+    await this.refresh()
+  }
+
+  async updateSummary(summaryId: string, content: string): Promise<void> {
+    await api.updateSummary(summaryId, content)
+    await this.refresh()
+  }
+
   inject(): HabitsSettingsFace {
     return {
       hooks: { habitsSettings: this.store },
@@ -135,6 +157,9 @@ export class HabitsSettingsController {
       saveSettings: (patch) => this.saveSettings(patch),
       approveSkill: (skillId) => this.approveSkill(skillId),
       deleteSkill: (skillId) => this.deleteSkill(skillId),
+      excludeSession: (sessionId) => this.excludeSession(sessionId),
+      unexcludeSession: (sessionId) => this.unexcludeSession(sessionId),
+      updateSummary: (summaryId, content) => this.updateSummary(summaryId, content),
     }
   }
 
@@ -157,6 +182,9 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
   const [editConfidence, setEditConfidence] = useState('')
   const [decayDays, setDecayDays] = useState('30')
   const [decayFactor, setDecayFactor] = useState('0.5')
+  const [excludeInput, setExcludeInput] = useState('')
+  const [editingSummaryId, setEditingSummaryId] = useState<string | null>(null)
+  const [editSummaryContent, setEditSummaryContent] = useState('')
 
   const startEdit = (tag: HabitTag): void => {
     setEditingId(tag.id)
@@ -171,6 +199,16 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
       confidence: Number.isFinite(confidence) ? confidence : undefined,
     })
     setEditingId(null)
+  }
+
+  const startEditSummary = (summary: HabitSummary): void => {
+    setEditingSummaryId(summary.id)
+    setEditSummaryContent(summary.content)
+  }
+
+  const saveSummary = (summaryId: string): void => {
+    void props.updateSummary(summaryId, editSummaryContent)
+    setEditingSummaryId(null)
   }
 
   const saveSettings = (): void => {
@@ -240,7 +278,22 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
         <ul style={styles.list}>
           {state.summaries.map((summary) => (
             <li key={summary.id} style={styles.summaryRow}>
-              <p>{summary.content}</p>
+              {editingSummaryId === summary.id ? (
+                <div style={styles.editForm}>
+                  <textarea
+                    style={styles.input}
+                    value={editSummaryContent}
+                    onChange={(event) => setEditSummaryContent(event.target.value)}
+                  />
+                  <button type="button" onClick={() => saveSummary(summary.id)}>保存</button>
+                  <button type="button" onClick={() => setEditingSummaryId(null)}>取消</button>
+                </div>
+              ) : (
+                <>
+                  <p>{summary.content}</p>
+                  <button type="button" onClick={() => startEditSummary(summary)}>编辑</button>
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -260,6 +313,37 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
                 ) : null}
                 <button type="button" onClick={() => { void props.deleteSkill(skill.id) }}>删除</button>
               </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h3 style={styles.subheading}>豁免会话</h3>
+        <div style={styles.settingsGrid}>
+          <input
+            style={styles.input}
+            placeholder="session id"
+            value={excludeInput}
+            onChange={(event) => setExcludeInput(event.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              if (excludeInput.trim() !== '') {
+                void props.excludeSession(excludeInput.trim())
+                setExcludeInput('')
+              }
+            }}
+          >
+            添加豁免
+          </button>
+        </div>
+        <ul style={styles.list}>
+          {state.excludedSessions.map((sessionId) => (
+            <li key={sessionId} style={styles.summaryRow}>
+              <span>{sessionId}</span>
+              <button type="button" onClick={() => { void props.unexcludeSession(sessionId) }}>移除</button>
             </li>
           ))}
         </ul>

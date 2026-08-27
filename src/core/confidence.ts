@@ -4,7 +4,7 @@
  * All functions are pure and operate on primitive values so they can be unit
  * tested without DSH or storage dependencies.
  */
-import type { HabitTag, UserHabitsSettings } from './types.ts'
+import type { HabitTag, UserHabitProfile, UserHabitsSettings } from './types.ts'
 
 export const DEFAULT_SETTINGS: UserHabitsSettings = {
   idleMinutes: 15,
@@ -88,6 +88,21 @@ export function applyDecay(
     ...tag,
     confidence: clampConfidence(tag.confidence * factor),
   }
+}
+
+/** Merge user-tunable settings over the built-in defaults. */
+export function resolveSettings(profile: Pick<UserHabitProfile, 'settings'>): UserHabitsSettings {
+  return { ...DEFAULT_SETTINGS, ...profile.settings }
+}
+
+/** Apply time-based decay to every active tag in a profile. */
+export function applyProfileDecay(
+  profile: UserHabitProfile,
+  nowIso: string,
+  settings: UserHabitsSettings = DEFAULT_SETTINGS,
+): UserHabitProfile {
+  const tags = profile.tags.map((tag) => applyDecay(tag, nowIso, settings))
+  return { ...profile, tags, updatedAt: nowIso }
 }
 
 /** Return tags eligible for new-session core injection. */
