@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Standalone tsdown config for dsh-user-habits.
  *
  * Host half:
@@ -49,13 +49,13 @@ export default [
     clean: false,
     external: [...PLATFORM_EXTERNALS],
     noExternal: (id: string) => (PLATFORM_EXTERNALS.includes(id) ? undefined : true),
-    outputOptions: {
-      entryFileNames: 'client.js',
-    },
-    // Official DSH client-bundle handoff: the bundle registers a closure
-    // factory with the shell's module loader instead of being a plain CJS file.
-    intro: 'var module = { exports: {} }; var exports = module.exports;',
-    banner: 'window.__ModuleLoader__.load({ id: "dsh-user-habits", factory: (require) => {',
-    footer: 'return module.exports; } });',
+      outputOptions: {
+        entryFileNames: 'client.js',
+        // Official DSH client-bundle handoff: the bundle registers a closure
+        // factory with the shell's module loader instead of being a plain CJS file.
+        intro: 'var module = { exports: {} }; var exports = module.exports;',
+        banner: 'window.__ModuleLoader__.load({ id: "dsh-user-habits", factory: (require) => {',
+        footer: 'return module.exports; } });',
+      },
   },
 ]
