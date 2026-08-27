@@ -31,6 +31,7 @@ export default [
     target: 'es2024',
     dts: false,
     clean: false,
+    fixedExtension: false,
     // The cordis framework resolves at runtime from the dsh profile tree.
     external: ['@deepseek-ai/cordis'],
   },
@@ -46,5 +47,8 @@ export default [
     clean: false,
     external: [...PLATFORM_EXTERNALS],
     noExternal: (id: string) => (PLATFORM_EXTERNALS.includes(id) ? undefined : true),
+    outputOptions: {
+      entryFileNames: 'client.js',
+    },
   },
 ]

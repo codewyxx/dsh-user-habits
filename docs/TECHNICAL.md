@@ -45,12 +45,28 @@ dsh-user-habits/
 
 职责：
 
-- 监听会话生命周期事件；
+- 监听官方会话生命周期事件；
 - 运行轻量信号采集器；
 - 在触发时机执行提取；
 - 维护本地存储；
 - 暴露查询/管理 API；
 - 尊重会话豁免。
+
+已确认的官方会话事件 API（`@deepseek-ai/dsh-session`）：
+
+| 事件 | 含义 |
+|---|---|
+| `session/created` | 会话进入 SessionStore |
+| `session/disposed` | 会话离开 SessionStore（相当于 host 侧“会话结束”） |
+| `session/event` | 会话日志追加事件，可用于信号采集 |
+| `session/flush` | 持久化检查点，可用于刷新本地存储 |
+
+M1 当前实现：
+
+- `session/created` 建立内存会话档案；
+- `session/event` 采集工具调用等轻量信号；
+- `session/disposed` 将会话标记为 `extracted`（后续接入 LLM 提取）；
+- 空闲检测通过轮询 `ctx.sessions.list()` + 最后事件时间实现。
 
 计划中的内部模块：
 
@@ -289,7 +305,7 @@ dsh plugin --profile web add link:/absolute/path/to/dsh-user-habits
 
 ## 12. 开放技术问题
 
-1. DSH SDK 是否提供显式“会话结束”事件？若没有，优先依赖归档 + 空闲检测。
+1. ✅ 已确认：`@deepseek-ai/dsh-session` 提供 `session/created` / `session/disposed` / `session/event` / `session/flush`，`session/disposed` 可作为 host 侧会话结束信号。
 2. `dsh.client.inject` 与 client `inject` 的准确服务名需按 SDK 实际类型确认。
 3. 设置页一级分区还是插件配置卡片，取决于 `settings.section` 与 `settings.plugin.item` 槽位可用性。
 4. 新会话选择器应挂在哪个槽位，需确认 SDK 的会话创建入口扩展点。

@@ -34,9 +34,10 @@ describe('injection formatting', () => {
   })
 
   it('does not include disabled tags', () => {
-    const disabled = { ...TAG, status: 'disabled' as const }
+    const disabled = { ...TAG, id: 'tag_disabled', tag: '禁用标签', status: 'disabled' as const }
     const payload = formatInjection(null, [TAG, disabled], { coreTagLimit: 5 })
-    expect(payload).not.toContain('偏好中文注释')
+    expect(payload).toContain('偏好中文注释')
+    expect(payload).not.toContain('禁用标签')
   })
 
   it('picks the first active summary', () => {
