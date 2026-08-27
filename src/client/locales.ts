@@ -22,6 +22,10 @@ export type DshUserHabitsKey =
   | 'selector.none'
   | 'selector.core'
   | 'selector.custom'
+  | 'selector.customHint'
+  | 'selector.injected'
+  | 'selector.disableInjection'
+  | 'selector.emptyTags'
 
 export const zh: Record<DshUserHabitsKey, string> = {
   'settings.title': '用户习惯基底',
@@ -41,6 +45,10 @@ export const zh: Record<DshUserHabitsKey, string> = {
   'selector.none': '不使用',
   'selector.core': '核心基底',
   'selector.custom': '自定义',
+  'selector.customHint': '选择要注入的标签：',
+  'selector.injected': '已注入习惯基底',
+  'selector.disableInjection': '关闭注入',
+  'selector.emptyTags': '暂无可用标签',
 }
 
 export const en: Record<DshUserHabitsKey, string> = {
@@ -61,4 +69,8 @@ export const en: Record<DshUserHabitsKey, string> = {
   'selector.none': 'None',
   'selector.core': 'Core',
   'selector.custom': 'Custom',
+  'selector.customHint': 'Select tags to inject:',
+  'selector.injected': 'Habit base injected',
+  'selector.disableInjection': 'Disable injection',
+  'selector.emptyTags': 'No available tags',
 }
