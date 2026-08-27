@@ -6,24 +6,23 @@
  * - `ctx.sessions` is a `SessionStore` (`list()`, `get()`, `create()`, ...);
  * - lifecycle events:
  *   - `session/created`  — a session entered the store;
- *   - `session/disposed` — a session left the store (the closest thing to a
- *     host-side "session ended" signal);
+ *   - `session/disposed` — a session left the store (host-side "session ended");
  *   - `session/event`    — every append to a session log (activity + signals);
  *   - `session/flush`    — durability checkpoint.
  *
  * M1 scope:
- * - track session archives in memory;
+ * - track session archives in memory + persist to local JSON;
  * - collect lightweight signals from session events;
- * - mark a session "extracted" when it is disposed;
- * - detect idle live sessions and log them as extraction candidates.
- *
- * The actual LLM tag/summary extraction is intentionally stubbed and will be
- * wired in a follow-up commit.
+ * - run the rule-based extractor on `session/disposed` and idle sessions;
+ * - merge extracted tags/summary into the local profile.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { DEFAULT_SETTINGS } from './core/confidence.ts'
+import { mergeExtraction } from './core/merge.ts'
 import type { SessionHabitArchive, SessionSignals } from './core/types.ts'
+import { RuleBasedExtractor } from './host/extractor.ts'
+import { JsonUserHabitsStore } from './host/json-store.ts'
 
 export const name = 'user-habits'
 
@@ -67,23 +66,60 @@ function makeArchive(session: Session): SessionHabitArchive {
 
 /** Apply the host half of dsh-user-habits. */
 export function apply(ctx: Context): void {
+  const store = new JsonUserHabitsStore()
+  const extractor = new RuleBasedExtractor()
   const archives = new Map<string, SessionHabitArchive>()
+  const finalizing = new Set<string>()
 
   const upsertSignals = (session: Session, event: SessionEvent): void => {
     const id = sessionIdOf(session)
     const archive = archives.get(id) ?? makeArchive(session)
     if (isToolEvent(event)) {
-      // TODO(M1): normalize the tool name from event.data; for now just record the type.
       const toolName = event.type.replace('tool/', '')
       if (!archive.signals.tools.includes(toolName)) {
         archive.signals.tools.push(toolName)
       }
     }
     if (isUserMessage(event)) {
-      // TODO(M1): detect language from message content; for now mark zh/en when possible later.
+      // TODO(M1): detect language from message content.
     }
     archive.lastActivityAt = new Date(event.time).toISOString()
     archives.set(id, archive)
+  }
+
+  const finalizeSession = async (session: Session): Promise<void> => {
+    const id = sessionIdOf(session)
+    if (finalizing.has(id)) return
+    finalizing.add(id)
+    try {
+      const profile = await store.loadProfile()
+      if (profile.excludedSessions.includes(id)) {
+        const archive = archives.get(id) ?? (await store.loadSessionArchive(id)) ?? makeArchive(session)
+        archive.status = 'skipped'
+        await store.saveSessionArchive(archive)
+        return
+      }
+
+      const archive = archives.get(id) ?? (await store.loadSessionArchive(id)) ?? makeArchive(session)
+      if (archive.status === 'extracted' || archive.status === 'skipped') return
+
+      const result = await extractor.extract({ session, archive })
+      const now = new Date().toISOString()
+      const nextProfile = mergeExtraction(profile, result, id, now, archive.projectId)
+      await store.saveProfile(nextProfile)
+
+      archive.status = 'extracted'
+      archive.extractedAt = now
+      archive.tagsExtracted = result.tags.map((tag) => tag.tag)
+      await store.saveSessionArchive(archive)
+      archives.set(id, archive)
+
+      ctx.logger.info(`[user-habits] session ${id} extracted (${result.tags.length} tags)`)
+    } catch (error) {
+      ctx.logger.warn(`[user-habits] extraction failed for ${sessionIdOf(session)}: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      finalizing.delete(id)
+    }
   }
 
   ctx.on('session/created', (session) => {
@@ -99,21 +135,15 @@ export function apply(ctx: Context): void {
   })
 
   ctx.on('session/disposed', (session) => {
-    const id = sessionIdOf(session)
-    const archive = archives.get(id) ?? makeArchive(session)
-    archive.status = 'extracted'
-    archives.set(id, archive)
-    // TODO(M1): run LLM extraction here (tags + summary + optional skill draft).
-    ctx.logger.info(`[user-habits] session ${id} disposed and marked extracted`)
+    void finalizeSession(session)
   })
 
   ctx.on('session/flush', (session) => {
-    // Persistence checkpoint. Later this is where we flush extracted archives
-    // to local JSON storage.
+    // Persistence checkpoint. Later this is where we flush buffered archives.
     void session
   })
 
-  // Idle detection: DSH has no "idle" event, so poll live sessions and compare
+  // Idle detection: DSH has no idle event, so poll live sessions and compare
   // the last event timestamp against the configured idle window.
   ctx.effect(() => {
     const pollIdle = (): void => {
@@ -124,11 +154,7 @@ export function apply(ctx: Context): void {
           const last = lastActivityAt(session)
           const idleMs = DEFAULT_SETTINGS.idleMinutes * 60_000
           if (now - last >= idleMs && archives.get(id)?.status === 'pending') {
-            const archive = archives.get(id) ?? makeArchive(session)
-            archive.status = 'extracted'
-            archives.set(id, archive)
-            // TODO(M1): run extraction for idle sessions too.
-            ctx.logger.info(`[user-habits] session ${id} idle and marked extracted`)
+            void finalizeSession(session)
           }
         }
       } catch (error) {

@@ -104,3 +104,17 @@ export interface UserHabitsSettings {
   decayDays: number
   decayFactor: number
 }
+
+/** One tag produced by an extractor before it is merged into the profile. */
+export interface ExtractedTagInput {
+  level: HabitLevel
+  scope: HabitScope
+  tag: string
+  confidence: number
+}
+
+/** Result of one session extraction (rule-based MVP or LLM later). */
+export interface ExtractionResult {
+  tags: ExtractedTagInput[]
+  summary?: string
+}

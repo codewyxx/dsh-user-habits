@@ -21,13 +21,19 @@ dsh-user-habits/
 │   ├── index.ts              # host 半区入口
 │   ├── client/
 │   │   └── index.ts          # browser 半区入口
+│   ├── host/
+│   │   ├── json-store.ts     # 本地 JSON 存储
+│   │   └── extractor.ts      # 规则提取器（后续替换为 LLM）
 │   └── core/
 │       ├── types.ts          # 数据模型类型
 │       ├── confidence.ts     # 置信度/衰减/核心标签选择
+│       ├── merge.ts          # 提取结果合并进 profile
 │       ├── sensitive.ts      # 敏感信息过滤
+│       ├── session-tracker.ts# 会话快照 diff / 空闲检测
 │       └── store.ts          # 存储接口 + 内存实现
 ├── tests/
-│   └── core/                 # 核心逻辑单测
+│   ├── core/                 # 核心逻辑单测
+│   └── host/                 # host 存储/提取单测
 ├── docs/
 │   ├── PRD.md
 │   └── TECHNICAL.md
@@ -65,17 +71,19 @@ M1 当前实现：
 
 - `session/created` 建立内存会话档案；
 - `session/event` 采集工具调用等轻量信号；
-- `session/disposed` 将会话标记为 `extracted`（后续接入 LLM 提取）；
-- 空闲检测通过轮询 `ctx.sessions.list()` + 最后事件时间实现。
+- `session/disposed` 触发规则提取并合并到 profile；
+- 空闲检测通过轮询 `ctx.sessions.list()` + 最后事件时间实现，空闲也会触发提取；
+- 本地存储使用 `JsonUserHabitsStore`；
+- 提取器暂用 `RuleBasedExtractor`，后续替换为 LLM 提取。
 
-计划中的内部模块：
+已落地模块：
 
 ```text
-SessionLifecycleListener
-SignalCollector
-ExtractorOrchestrator
-LocalStore
-HabitsApiRouter
+SessionLifecycleListener   -> src/index.ts
+SignalCollector            -> src/index.ts
+ExtractorOrchestrator      -> src/index.ts + src/host/extractor.ts
+LocalStore                 -> src/host/json-store.ts
+HabitsApiRouter            -> 尚未实现（M2）
 ```
 
 ### 3.2 Browser 半区（`src/client/`）
@@ -165,9 +173,11 @@ $DSH_HOME/plugins/dsh-user-habits/
 
 ### 6.2 完整提取（触发时）
 
+M1 当前使用 `RuleBasedExtractor`：从信号中生成“常用工具”标签和一句摘要，验证闭环。
+
 输入：
 
-- 会话上下文摘要；
+- 会话上下文摘要（M1 暂用信号统计代替）；
 - 信号统计；
 - 当前 profile。
 
@@ -175,7 +185,7 @@ $DSH_HOME/plugins/dsh-user-habits/
 
 - 新增/更新标签；
 - 偏好摘要；
-- 可选 Skill 草稿。
+- 可选 Skill 草稿（M3）。
 
 ### 6.3 幂等合并
 
@@ -271,15 +281,15 @@ draft → deleted
 
 ## 10. 关键实现顺序（M1）
 
-1. 完成 `src/core/` 纯逻辑与单测；
-2. 实现本地 JSON 存储；
-3. 接入 host 会话生命周期监听；
-4. 实现信号采集；
-5. 实现手动/归档/空闲触发；
-6. 实现标签提取与合并；
-7. 实现设置页标签管理 UI；
-8. 实现新建会话“使用/不使用核心基底”；
-9. 本地 `dsh plugin add link:` 验证。
+- [x] 完成 `src/core/` 纯逻辑与单测；
+- [x] 实现本地 JSON 存储（`src/host/json-store.ts`）；
+- [x] 接入 host 会话生命周期监听；
+- [x] 实现信号采集；
+- [x] 实现空闲触发 + 规则提取与合并；
+- [ ] 实现手动触发提取 API；
+- [ ] 实现设置页标签管理 UI；
+- [ ] 实现新建会话“使用/不使用核心基底”；
+- [ ] 本地 `dsh plugin add link:` 验证。
 
 ## 11. 构建与验证
 
