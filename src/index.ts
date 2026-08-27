@@ -19,9 +19,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { DEFAULT_SETTINGS } from './core/confidence.ts'
+import { clampConfidence, DEFAULT_SETTINGS } from './core/confidence.ts'
 import { mergeExtraction } from './core/merge.ts'
-import type { SessionHabitArchive, SessionSignals } from './core/types.ts'
+import type { SessionHabitArchive, SessionSignals, UserHabitProfile } from './core/types.ts'
 import { RuleBasedExtractor } from './host/extractor.ts'
 import { JsonUserHabitsStore } from './host/json-store.ts'
 import { makeRoutes } from './host/routes.ts'
@@ -145,7 +145,13 @@ export function apply(ctx: Context): void {
     void session
   })
 
-  // Route family: health, tags, summaries, manual session extraction.
+  const mutateProfile = async (mutator: (profile: UserHabitProfile) => void): Promise<void> => {
+    const profile = await store.loadProfile()
+    mutator(profile)
+    await store.saveProfile(profile)
+  }
+
+  // Route family: health, tags, summaries, tag management, manual extraction.
   ctx.effect(() => {
     const disposers = makeRoutes({
       loadProfile: () => store.loadProfile(),
@@ -155,6 +161,41 @@ export function apply(ctx: Context): void {
         await finalizeSession(session)
         const archive = await store.loadSessionArchive(sessionId)
         return { ok: true, status: archive?.status ?? 'unknown' }
+      },
+      setTagStatus: async (tagId, status) => {
+        let found = false
+        await mutateProfile((profile) => {
+          const tag = profile.tags.find((candidate) => candidate.id === tagId && candidate.status !== 'deleted')
+          if (tag) {
+            tag.status = status
+            found = true
+          }
+        })
+        return found ? { ok: true } : { ok: false, error: `tag not found: ${tagId}` }
+      },
+      deleteTag: async (tagId) => {
+        let found = false
+        await mutateProfile((profile) => {
+          const tag = profile.tags.find((candidate) => candidate.id === tagId && candidate.status !== 'deleted')
+          if (tag) {
+            tag.status = 'deleted'
+            found = true
+          }
+        })
+        return found ? { ok: true } : { ok: false, error: `tag not found: ${tagId}` }
+      },
+      updateTag: async (tagId, patch) => {
+        let found = false
+        await mutateProfile((profile) => {
+          const tag = profile.tags.find((candidate) => candidate.id === tagId && candidate.status !== 'deleted')
+          if (tag) {
+            if (patch.tag !== undefined) tag.tag = patch.tag
+            if (patch.confidence !== undefined) tag.confidence = clampConfidence(patch.confidence)
+            tag.userEdited = true
+            found = true
+          }
+        })
+        return found ? { ok: true } : { ok: false, error: `tag not found: ${tagId}` }
       },
     }).map((route) => ctx.webServer.register(route))
     return () => {

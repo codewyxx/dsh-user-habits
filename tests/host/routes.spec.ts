@@ -61,6 +61,9 @@ function deps(overrides: Partial<HabitsRouteDeps> = {}): HabitsRouteDeps {
   return {
     loadProfile: async () => PROFILE,
     extractSession: async (sessionId) => ({ ok: true, status: 'extracted', ...(sessionId ? {} : {}) }),
+    setTagStatus: async () => ({ ok: true }),
+    deleteTag: async () => ({ ok: true }),
+    updateTag: async () => ({ ok: true }),
     ...overrides,
   }
 }

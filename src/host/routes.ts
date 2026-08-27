@@ -1,11 +1,15 @@
-/**
+﻿/**
  * /api/dsh-user-habits route family.
  *
  * M1 routes:
- * - GET  /api/dsh-user-habits/health
- * - GET  /api/dsh-user-habits/tags
- * - GET  /api/dsh-user-habits/summaries
- * - POST /api/dsh-user-habits/sessions/:id/extract
+ * - GET    /api/dsh-user-habits/health
+ * - GET    /api/dsh-user-habits/tags
+ * - GET    /api/dsh-user-habits/summaries
+ * - PATCH  /api/dsh-user-habits/tags/:id
+ * - DELETE /api/dsh-user-habits/tags/:id
+ * - POST   /api/dsh-user-habits/tags/:id/disable
+ * - POST   /api/dsh-user-habits/tags/:id/enable
+ * - POST   /api/dsh-user-habits/sessions/:id/extract
  *
  * Security: loopback-only by default. Later milestones can add the same
  * paired-device cookie allowance used by other dsh-web plugins.
@@ -23,9 +27,17 @@ export const ROUTES = {
   sessionExtract: `${API_PREFIX}/sessions/:id/extract`,
 } as const
 
+export interface TagPatch {
+  tag?: string
+  confidence?: number
+}
+
 export interface HabitsRouteDeps {
   loadProfile(): Promise<UserHabitProfile>
   extractSession(sessionId: string): Promise<{ ok: boolean; status?: string; error?: string }>
+  setTagStatus(tagId: string, status: 'active' | 'disabled'): Promise<{ ok: boolean; error?: string }>
+  deleteTag(tagId: string): Promise<{ ok: boolean; error?: string }>
+  updateTag(tagId: string, patch: TagPatch): Promise<{ ok: boolean; error?: string }>
 }
 
 function isLoopback(req: IncomingMessage): boolean {
@@ -39,7 +51,24 @@ function writeJson(res: ServerResponse, status: number, payload: unknown): void 
   res.end(JSON.stringify(payload))
 }
 
-function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: ServerResponse): void {
+function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let body = ''
+    req.on('data', (chunk: Buffer) => {
+      body += chunk.toString('utf8')
+    })
+    req.on('end', () => {
+      try {
+        resolve(body === '' ? {} : JSON.parse(body))
+      } catch (error) {
+        reject(error)
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+async function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (!isLoopback(req)) {
     writeJson(res, 403, { error: 'forbidden: loopback-only' })
     return
@@ -54,25 +83,71 @@ function handleApi(deps: HabitsRouteDeps, req: IncomingMessage, res: ServerRespo
   }
 
   if (req.method === 'GET' && pathname === ROUTES.tags) {
-    void deps.loadProfile()
-      .then((profile) => writeJson(res, 200, { tags: profile.tags }))
-      .catch((error) => writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) }))
+    try {
+      const profile = await deps.loadProfile()
+      writeJson(res, 200, { tags: profile.tags })
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
     return
   }
 
   if (req.method === 'GET' && pathname === ROUTES.summaries) {
-    void deps.loadProfile()
-      .then((profile) => writeJson(res, 200, { summaries: profile.summaries }))
-      .catch((error) => writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) }))
+    try {
+      const profile = await deps.loadProfile()
+      writeJson(res, 200, { summaries: profile.summaries })
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+
+  const tagMatch = /^\/api\/dsh-user-habits\/tags\/([^/]+)$/.exec(pathname)
+  if (tagMatch) {
+    const tagId = decodeURIComponent(tagMatch[1] ?? '')
+    if (req.method === 'PATCH') {
+      try {
+        const body = (await readJsonBody(req)) as TagPatch
+        const result = await deps.updateTag(tagId, body)
+        writeJson(res, result.ok ? 200 : 404, result)
+      } catch (error) {
+        writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+    if (req.method === 'DELETE') {
+      try {
+        const result = await deps.deleteTag(tagId)
+        writeJson(res, result.ok ? 200 : 404, result)
+      } catch (error) {
+        writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+  }
+
+  const tagActionMatch = /^\/api\/dsh-user-habits\/tags\/([^/]+)\/(disable|enable)$/.exec(pathname)
+  if (req.method === 'POST' && tagActionMatch) {
+    const tagId = decodeURIComponent(tagActionMatch[1] ?? '')
+    const status = tagActionMatch[2] === 'disable' ? 'disabled' : 'active'
+    try {
+      const result = await deps.setTagStatus(tagId, status)
+      writeJson(res, result.ok ? 200 : 404, result)
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
     return
   }
 
   const extractMatch = /^\/api\/dsh-user-habits\/sessions\/([^/]+)\/extract$/.exec(pathname)
   if (req.method === 'POST' && extractMatch) {
     const sessionId = decodeURIComponent(extractMatch[1] ?? '')
-    void deps.extractSession(sessionId)
-      .then((result) => writeJson(res, result.ok ? 200 : 404, result))
-      .catch((error) => writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) }))
+    try {
+      const result = await deps.extractSession(sessionId)
+      writeJson(res, result.ok ? 200 : 404, result)
+    } catch (error) {
+      writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    }
     return
   }
 
@@ -84,7 +159,9 @@ export function makeRoutes(deps: HabitsRouteDeps): WebRoute[] {
     {
       kind: 'prefix',
       path: API_PREFIX,
-      handler: (req, res) => handleApi(deps, req, res),
+      handler: (req, res) => {
+        void handleApi(deps, req, res)
+      },
     },
   ]
 }

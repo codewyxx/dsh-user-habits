@@ -19,6 +19,8 @@ const PLATFORM_EXTERNALS = [
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-ui-primitives',
+  // Runtime store engine is provided by the shell's module table.
+  '@deepseek-ai/dsh-client-runtime/client',
 ]
 
 export default [

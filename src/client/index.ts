@@ -1,21 +1,55 @@
 /**
  * dsh-user-habits — browser half.
  *
- * Runs in the Web GUI. Future implementation will include:
+ * Runs in the Web GUI. Registers the "用户习惯基底" first-level settings
+ * section, which lets the user view/manage extracted habit tags and preference
+ * summaries.
  *
- * - settings-page section "用户习惯基底";
- * - tag/summary/skill management UI;
+ * Future work:
  * - new-session base selector (none / core / custom);
  * - per-session injection indicator with one-click disable.
- *
- * The current file is a scaffold placeholder.
  */
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import { HabitsSettingsController, HabitsSettingsSection } from './HabitsSettingsSection.tsx'
+import { en, NS, zh, type DshUserHabitsKey } from './locales.ts'
 
-/** Cordis services required by this plugin's browser half. */
-export const inject: string[] = []
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    /** dsh-user-habits settings copy. */
+    'dsh-user-habits': DshUserHabitsKey
+  }
+}
+
+/** Required services. */
+export const inject = ['slots', 'locale']
 
 /** Apply the browser half of dsh-user-habits. */
-export function apply(_ctx: ClientContext): void {
-  // TODO(M1): register settings section and new-session base selector.
+export function apply(ctx: ClientContext): void {
+  ctx.effect(() => {
+    try {
+      return ctx.locale.register(NS, { zh, en })
+    } catch {
+      return () => {}
+    }
+  }, 'dsh-user-habits: dictionaries')
+
+  const controller = new HabitsSettingsController()
+
+  ctx.slots.inject('settings.section', () => {
+    try {
+      return ctx.slots.register({
+        name: 'settings.section',
+        id: NS,
+        order: 135,
+        label: () => ctx.locale.bind(NS)('settings.title'),
+        locale: NS,
+        inject: () => controller.inject(),
+      }, HabitsSettingsSection)
+    } catch {
+      return () => {}
+    }
+  })
 }

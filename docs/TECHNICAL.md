@@ -20,7 +20,10 @@ dsh-user-habits/
 ├── src/
 │   ├── index.ts              # host 半区入口
 │   ├── client/
-│   │   └── index.ts          # browser 半区入口
+│   │   ├── index.ts                  # browser 半区入口
+│   │   ├── HabitsSettingsSection.tsx # 设置页 UI
+│   │   ├── habits-api.ts             # 浏览器端 API client
+│   │   └── locales.ts                # 中英文案
 │   ├── host/
 │   │   ├── json-store.ts     # 本地 JSON 存储
 │   │   ├── extractor.ts      # 规则提取器（后续替换为 LLM）
@@ -89,10 +92,18 @@ HabitsApiRouter            -> 尚未实现（M2）
 
 ### 3.2 Browser 半区（`src/client/`）
 
-职责：
+M1 已实现：
 
-- 设置页“用户习惯基底”分区；
-- 标签/摘要/Skill 管理 UI；
+- 注册一级设置分区“用户习惯基底”（`settings.section`）；
+- 展示习惯标签列表；
+- 支持标签启用/禁用/删除；
+- 展示偏好摘要；
+- 中英文案。
+
+待实现：
+
+- 标签编辑（文本/置信度）；
+- Skill 管理 UI；
 - 新建会话基底选择器；
 - 注入状态提示与一键关闭。
 
@@ -267,16 +278,16 @@ draft → deleted
 | GET | `/api/dsh-user-habits/health` | 健康检查 |
 | GET | `/api/dsh-user-habits/tags` | 查询全部标签 |
 | GET | `/api/dsh-user-habits/summaries` | 查询偏好摘要 |
+| PATCH | `/api/dsh-user-habits/tags/:id` | 编辑标签 |
+| DELETE | `/api/dsh-user-habits/tags/:id` | 删除标签（软删除） |
+| POST | `/api/dsh-user-habits/tags/:id/disable` | 禁用标签 |
+| POST | `/api/dsh-user-habits/tags/:id/enable` | 启用标签 |
 | POST | `/api/dsh-user-habits/sessions/:id/extract` | 手动触发提取 |
 
 待实现：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| PATCH | `/api/dsh-user-habits/tags/:id` | 编辑标签 |
-| DELETE | `/api/dsh-user-habits/tags/:id` | 删除标签（软删除） |
-| POST | `/api/dsh-user-habits/tags/:id/disable` | 禁用标签 |
-| POST | `/api/dsh-user-habits/tags/:id/enable` | 启用标签 |
 | PUT | `/api/dsh-user-habits/summaries/:id` | 保存/编辑摘要 |
 | GET | `/api/dsh-user-habits/skills` | 查询 Skill 草稿 |
 | POST | `/api/dsh-user-habits/skills/:id/approve` | 审核启用 |
@@ -296,7 +307,7 @@ draft → deleted
 - [x] 实现信号采集；
 - [x] 实现空闲触发 + 规则提取与合并；
 - [x] 实现手动触发提取 API；
-- [ ] 实现设置页标签管理 UI；
+- [x] 实现设置页标签管理 UI（一级设置分区）；
 - [ ] 实现新建会话“使用/不使用核心基底”；
 - [ ] 本地 `dsh plugin add link:` 验证。
 
