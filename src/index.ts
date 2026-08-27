@@ -1,4 +1,4 @@
-﻿/**
+/**
  * dsh-user-habits — host half.
  *
  * M1 uses the official DSH host session service (`@deepseek-ai/dsh-session`):
@@ -17,12 +17,14 @@
  * - merge extracted tags/summary into the local profile.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import { DEFAULT_SETTINGS } from './core/confidence.ts'
 import { mergeExtraction } from './core/merge.ts'
 import type { SessionHabitArchive, SessionSignals } from './core/types.ts'
 import { RuleBasedExtractor } from './host/extractor.ts'
 import { JsonUserHabitsStore } from './host/json-store.ts'
+import { makeRoutes } from './host/routes.ts'
 
 export const name = 'user-habits'
 
@@ -142,6 +144,23 @@ export function apply(ctx: Context): void {
     // Persistence checkpoint. Later this is where we flush buffered archives.
     void session
   })
+
+  // Route family: health, tags, summaries, manual session extraction.
+  ctx.effect(() => {
+    const disposers = makeRoutes({
+      loadProfile: () => store.loadProfile(),
+      extractSession: async (sessionId) => {
+        const session = ctx.sessions.get(sessionId as SessionId)
+        if (!session) return { ok: false, error: `session not found: ${sessionId}` }
+        await finalizeSession(session)
+        const archive = await store.loadSessionArchive(sessionId)
+        return { ok: true, status: archive?.status ?? 'unknown' }
+      },
+    }).map((route) => ctx.webServer.register(route))
+    return () => {
+      for (const dispose of disposers) dispose()
+    }
+  }, 'user-habits: routes')
 
   // Idle detection: DSH has no idle event, so poll live sessions and compare
   // the last event timestamp against the configured idle window.

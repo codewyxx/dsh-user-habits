@@ -23,7 +23,8 @@ dsh-user-habits/
 │   │   └── index.ts          # browser 半区入口
 │   ├── host/
 │   │   ├── json-store.ts     # 本地 JSON 存储
-│   │   └── extractor.ts      # 规则提取器（后续替换为 LLM）
+│   │   ├── extractor.ts      # 规则提取器（后续替换为 LLM）
+│   │   └── routes.ts         # /api/dsh-user-habits 路由族
 │   └── core/
 │       ├── types.ts          # 数据模型类型
 │       ├── confidence.ts     # 置信度/衰减/核心标签选择
@@ -259,19 +260,27 @@ draft → deleted
 
 ## 9. API 设计（Host）
 
+已实现：
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/dsh-user-habits/tags` | 查询标签，支持 level/status/scope 过滤 |
+| GET | `/api/dsh-user-habits/health` | 健康检查 |
+| GET | `/api/dsh-user-habits/tags` | 查询全部标签 |
+| GET | `/api/dsh-user-habits/summaries` | 查询偏好摘要 |
+| POST | `/api/dsh-user-habits/sessions/:id/extract` | 手动触发提取 |
+
+待实现：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
 | PATCH | `/api/dsh-user-habits/tags/:id` | 编辑标签 |
 | DELETE | `/api/dsh-user-habits/tags/:id` | 删除标签（软删除） |
 | POST | `/api/dsh-user-habits/tags/:id/disable` | 禁用标签 |
 | POST | `/api/dsh-user-habits/tags/:id/enable` | 启用标签 |
-| GET | `/api/dsh-user-habits/summaries` | 查询偏好摘要 |
 | PUT | `/api/dsh-user-habits/summaries/:id` | 保存/编辑摘要 |
 | GET | `/api/dsh-user-habits/skills` | 查询 Skill 草稿 |
 | POST | `/api/dsh-user-habits/skills/:id/approve` | 审核启用 |
 | POST | `/api/dsh-user-habits/sessions/:id/exclude` | 会话豁免 |
-| POST | `/api/dsh-user-habits/sessions/:id/extract` | 手动触发提取 |
 
 安全：
 
@@ -286,7 +295,7 @@ draft → deleted
 - [x] 接入 host 会话生命周期监听；
 - [x] 实现信号采集；
 - [x] 实现空闲触发 + 规则提取与合并；
-- [ ] 实现手动触发提取 API；
+- [x] 实现手动触发提取 API；
 - [ ] 实现设置页标签管理 UI；
 - [ ] 实现新建会话“使用/不使用核心基底”；
 - [ ] 本地 `dsh plugin add link:` 验证。
