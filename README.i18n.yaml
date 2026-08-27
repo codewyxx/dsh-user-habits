@@ -1,0 +1,4 @@
+# Bilingual-pair consistency record.
+# TODO: re-record hashes with the official docs consistency tool before release.
+README.md: pending
+README.zh.md: pending
