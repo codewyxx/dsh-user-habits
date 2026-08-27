@@ -37,7 +37,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepare": "tsdown"
+    "prepare": "pnpm run build",
+    "prepublishOnly": "pnpm run typecheck && pnpm test && pnpm run build"
   },
   "peerDependencies": {
     "react": "^18.2.0"
