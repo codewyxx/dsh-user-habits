@@ -35,6 +35,8 @@ export const name = 'user-habits'
 export const inject = ['systemPrompt', 'llm', 'webServer', 'sessions']
 
 const POLL_INTERVAL_MS = 30_000
+/** After a session finishes its last turn, extract once this quiet window passes. */
+const QUIET_AFTER_END_MS = 2 * 60_000
 
 function sessionIdOf(session: Session): string {
   return session.id
@@ -329,14 +331,17 @@ export function apply(ctx: Context): void {
     const pollIdle = (): void => {
       try {
         const now = Date.now()
-        for (const session of ctx.sessions.list()) {
-          const id = sessionIdOf(session)
-          const last = lastActivityAt(session)
-          const idleMs = DEFAULT_SETTINGS.idleMinutes * 60_000
-          if (now - last >= idleMs && archives.get(id)?.status === 'pending') {
-            void finalizeSession(session)
+          for (const session of ctx.sessions.list()) {
+            const id = sessionIdOf(session)
+            const last = lastActivityAt(session)
+            const idleMs = DEFAULT_SETTINGS.idleMinutes * 60_000
+            const lastEvent = session.events[session.events.length - 1]
+            const quietAfterEnd = lastEvent?.type === 'turn/end'
+              && now - lastEvent.time >= QUIET_AFTER_END_MS
+            if (archives.get(id)?.status === 'pending' && (quietAfterEnd || now - last >= idleMs)) {
+              void finalizeSession(session)
+            }
           }
-        }
       } catch (error) {
         ctx.logger.warn(`[user-habits] idle poll failed: ${error instanceof Error ? error.message : String(error)}`)
       }
