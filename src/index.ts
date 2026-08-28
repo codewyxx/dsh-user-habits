@@ -93,9 +93,11 @@ export function apply(ctx: Context): void {
     const id = sessionIdOf(session)
     const archive = archives.get(id) ?? makeArchive(session)
     if (isToolEvent(event)) {
-      const toolName = event.type.replace('tool/', '')
-      if (!archive.signals.tools.includes(toolName)) {
-        archive.signals.tools.push(toolName)
+      if (event.type === 'tool/call') {
+        const toolName = (event.data as { name?: string }).name
+        if (typeof toolName === 'string' && toolName !== '' && !archive.signals.tools.includes(toolName)) {
+          archive.signals.tools.push(toolName)
+        }
       }
     }
     if (isUserMessage(event)) {

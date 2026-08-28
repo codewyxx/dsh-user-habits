@@ -9,6 +9,7 @@
 import type { GenerateOptions, Message, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { clampConfidence } from '../core/confidence.ts'
+import { normalizeExtractionResult } from '../core/normalize.ts'
 import type { ExtractionResult, ExtractedTagInput, SessionHabitArchive } from '../core/types.ts'
 
 export interface ExtractionInput {
@@ -37,10 +38,12 @@ Return ONLY a JSON object with this exact shape:
 }
 
 Rules:
-- tags must be concrete and reusable, not one-off actions;
-- confidence must be between 0 and 1;
-- do not invent facts not supported by the transcript;
-- do not include secrets, keys, or personal data in tags or summary.
+- Tags must describe reusable user preferences/workflows, not one-off actions or framework events.
+- Do NOT output tags like "常用工具 call", "call", "result", "start", "end", "tool".
+- Prefer concrete phrases, e.g. "偏好中文回复", "使用 pnpm test 验证", "写代码前先写测试".
+- Confidence must be between 0 and 1.
+- Do not invent facts not supported by the transcript.
+- Do not include secrets, keys, or personal data in tags or summary.
 `
 
 function extractJson(text: string): unknown {
@@ -107,7 +110,7 @@ export class RuleBasedExtractor implements HabitExtractor {
       ? `本会话常用工具：${archive.signals.tools.join('、')}。`
       : undefined
 
-    return { tags, summary }
+    return normalizeExtractionResult({ tags, summary })
   }
 }
 
@@ -159,7 +162,7 @@ export class LlmExtractor implements HabitExtractor {
         }
       }
       const parsed = extractJson(text)
-      return normalizeResult(parsed)
+      return normalizeExtractionResult(normalizeResult(parsed))
     } catch (error) {
       this.logger?.warn(`[user-habits] LLM extraction failed, falling back to rules: ${error instanceof Error ? error.message : String(error)}`)
       return this.fallback.extract(input)
