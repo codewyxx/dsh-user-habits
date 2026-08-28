@@ -1,4 +1,4 @@
-﻿/**
+/**
  * First-level settings section for dsh-user-habits.
  *
  * Shows habit tags, preference summaries, skill drafts, and plugin settings.
@@ -6,6 +6,8 @@
  * - enable / disable / delete tags;
  * - inline edit of tag text and confidence;
  * - approve / delete skill drafts;
+ * - session exclusion;
+ * - editing summaries;
  * - editing decayDays / decayFactor.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react'
@@ -237,13 +239,13 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
         {t('settings.refresh')}
       </button>
 
-        {currentSessionId ? (
-          <button type="button" style={styles.refresh} onClick={() => { void props.extractSession(currentSessionId) }}>
-            提取当前会话
-          </button>
-        ) : null}
+      {currentSessionId ? (
+        <button type="button" style={styles.refresh} onClick={() => { void props.extractSession(currentSessionId) }}>
+          提取当前会话
+        </button>
+      ) : null}
 
-        {state.error ? <p style={styles.error}>{t('settings.error')}: {state.error}</p> : null}
+      {state.error ? <p style={styles.error}>{t('settings.error')}: {state.error}</p> : null}
       {state.loading ? <p>{t('settings.loading')}</p> : null}
 
       <section>
@@ -263,7 +265,7 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
                 <>
                   <span style={styles.tagText}>{tag.tag}</span>
                   <span style={styles.tagMeta}>
-                    {tag.level} 路 {Math.round(tag.confidence * 100)}% 路 脳{tag.occurrences}
+                    {tag.level} · {Math.round(tag.confidence * 100)}% · ×{tag.occurrences}
                   </span>
                   <span style={styles.actions}>
                     <button type="button" onClick={() => startEdit(tag)}>{t('settings.edit')}</button>
@@ -299,13 +301,13 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
                     value={editSummaryContent}
                     onChange={(event) => setEditSummaryContent(event.target.value)}
                   />
-                  <button type="button" onClick={() => saveSummary(summary.id)}>淇濆瓨</button>
-                  <button type="button" onClick={() => setEditingSummaryId(null)}>鍙栨秷</button>
+                  <button type="button" onClick={() => saveSummary(summary.id)}>保存</button>
+                  <button type="button" onClick={() => setEditingSummaryId(null)}>取消</button>
                 </div>
               ) : (
                 <>
                   <p>{summary.content}</p>
-                  <button type="button" onClick={() => startEditSummary(summary)}>缂栬緫</button>
+                  <button type="button" onClick={() => startEditSummary(summary)}>编辑</button>
                 </>
               )}
             </li>
@@ -314,18 +316,18 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
       </section>
 
       <section>
-        <h3 style={styles.subheading}>Skill 鑽夌</h3>
-        {!state.loading && state.skills.length === 0 ? <p>鏆傛棤 Skill 鑽夌</p> : null}
+        <h3 style={styles.subheading}>Skill 草稿</h3>
+        {!state.loading && state.skills.length === 0 ? <p>暂无 Skill 草稿</p> : null}
         <ul style={styles.list}>
           {state.skills.map((skill) => (
             <li key={skill.id} style={styles.summaryRow}>
-              <p><strong>{skill.title}</strong> 路 {skill.status}</p>
+              <p><strong>{skill.title}</strong> · {skill.status}</p>
               <p>{skill.description}</p>
               <span style={styles.actions}>
                 {skill.status !== 'enabled' ? (
-                  <button type="button" onClick={() => { void props.approveSkill(skill.id) }}>鍚敤</button>
+                  <button type="button" onClick={() => { void props.approveSkill(skill.id) }}>启用</button>
                 ) : null}
-                <button type="button" onClick={() => { void props.deleteSkill(skill.id) }}>鍒犻櫎</button>
+                <button type="button" onClick={() => { void props.deleteSkill(skill.id) }}>删除</button>
               </span>
             </li>
           ))}
@@ -333,7 +335,7 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
       </section>
 
       <section>
-        <h3 style={styles.subheading}>璞佸厤浼氳瘽</h3>
+        <h3 style={styles.subheading}>豁免会话</h3>
         <div style={styles.settingsGrid}>
           <input
             style={styles.input}
@@ -350,14 +352,14 @@ export function HabitsSettingsSection(props: HabitsSettingsSectionProps): ReactN
               }
             }}
           >
-            娣诲姞璞佸厤
+            添加豁免
           </button>
         </div>
         <ul style={styles.list}>
           {state.excludedSessions.map((sessionId) => (
             <li key={sessionId} style={styles.summaryRow}>
               <span>{sessionId}</span>
-              <button type="button" onClick={() => { void props.unexcludeSession(sessionId) }}>绉婚櫎</button>
+              <button type="button" onClick={() => { void props.unexcludeSession(sessionId) }}>移除</button>
             </li>
           ))}
         </ul>
