@@ -28,6 +28,7 @@ import type { SessionHabitArchive, SessionSignals, UserHabitProfile, UserHabitsS
 import { LlmExtractor, RuleBasedExtractor } from './host/extractor.ts'
 import { JsonUserHabitsStore } from './host/json-store.ts'
 import { makeRoutes } from './host/routes.ts'
+import { removeSkillFile, writeSkillFile } from './host/skill-writer.ts'
 
 export const name = 'user-habits'
 
@@ -252,22 +253,27 @@ export function apply(ctx: Context): void {
         const decayedProfile = applyProfileDecay(profile, new Date().toISOString(), resolveSettings(profile))
               return profile.skills
             },
-            approveSkill: async (skillId) => {
-              let found = false
-              await mutateProfile((profile) => {
-                const skill = profile.skills.find((candidate) => candidate.id === skillId && candidate.status !== 'deleted')
-                if (skill) { skill.status = 'enabled'; found = true }
-              })
-              return found ? { ok: true } : { ok: false, error: `skill not found: ${skillId}` }
-            },
-            deleteSkill: async (skillId) => {
-              let found = false
-              await mutateProfile((profile) => {
-                const skill = profile.skills.find((candidate) => candidate.id === skillId && candidate.status !== 'deleted')
-                if (skill) { skill.status = 'deleted'; found = true }
-              })
-              return found ? { ok: true } : { ok: false, error: `skill not found: ${skillId}` }
-            },
+             approveSkill: async (skillId) => {
+               let found = false
+               await mutateProfile((profile) => {
+                 const skill = profile.skills.find((candidate) => candidate.id === skillId && candidate.status !== 'deleted')
+                 if (skill) { skill.status = 'enabled'; found = true }
+               })
+               if (!found) return { ok: false, error: `skill not found: ${skillId}` }
+               const profile = await store.loadProfile()
+               const skill = profile.skills.find((candidate) => candidate.id === skillId && candidate.status === 'enabled')
+               if (skill) await writeSkillFile(skill)
+               return { ok: true }
+             },
+             deleteSkill: async (skillId) => {
+               let found = false
+               await mutateProfile((profile) => {
+                 const skill = profile.skills.find((candidate) => candidate.id === skillId && candidate.status !== 'deleted')
+                 if (skill) { skill.status = 'deleted'; found = true }
+               })
+               if (found) await removeSkillFile(skillId)
+               return found ? { ok: true } : { ok: false, error: `skill not found: ${skillId}` }
+             },
               listExcludedSessions: async () => {
                 const profile = await store.loadProfile()
                 return profile.excludedSessions
