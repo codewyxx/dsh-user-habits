@@ -149,6 +149,7 @@ export class LlmExtractor implements HabitExtractor {
     } as unknown as Message
 
     let text = ''
+    let sawTextDelta = false
     try {
       for await (const chunk of this.stream({
         provider: requestContext.provider,
@@ -158,8 +159,11 @@ export class LlmExtractor implements HabitExtractor {
         temperature: 0.2,
         maxTokens: 1000,
       })) {
-        if (chunk.type === 'text-delta') text += chunk.text
-          if (chunk.type === 'block-end' && chunk.block.type === 'text') text += chunk.block.text
+        if (chunk.type === 'text-delta') {
+            text += chunk.text
+            sawTextDelta = true
+          }
+          if (chunk.type === 'block-end' && chunk.block.type === 'text' && !sawTextDelta) text += chunk.block.text
         if (chunk.type === 'finish' && chunk.reason.kind === 'error') {
           throw new Error(`LLM extraction finished with error: ${chunk.reason.failure.message}`)
         }
