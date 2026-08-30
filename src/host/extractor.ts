@@ -21,6 +21,8 @@ export interface HabitExtractor {
   extract(input: ExtractionInput): Promise<ExtractionResult>
 }
 
+const EXTRACTION_TRANSCRIPT_MAX_CHARS = 8000
+
 const EXTRACTION_SYSTEM_PROMPT = `You are a behavior-analysis assistant for DeepSeek Harness.
 Read the conversation transcript and extract the user's stable, reusable behavior habits.
 
@@ -137,7 +139,7 @@ export class LlmExtractor implements HabitExtractor {
         .map((block) => block.text)
         .join(' ')
       return `${message.role}: ${text}`
-    }).join('\n')
+    }).join('\n').slice(0, EXTRACTION_TRANSCRIPT_MAX_CHARS)
 
     const userMessage = {
       id: 'dsh-user-habits-extraction-message',
@@ -146,8 +148,8 @@ export class LlmExtractor implements HabitExtractor {
       source: { kind: 'user' },
     } as unknown as Message
 
+    let text = ''
     try {
-      let text = ''
       for await (const chunk of this.stream({
         provider: requestContext.provider,
         model: requestContext.model,
@@ -164,7 +166,7 @@ export class LlmExtractor implements HabitExtractor {
       const parsed = extractJson(text)
       return normalizeExtractionResult(normalizeResult(parsed))
     } catch (error) {
-      this.logger?.warn(`[user-habits] LLM extraction failed, falling back to rules: ${error instanceof Error ? error.message : String(error)}`)
+      this.logger?.warn(`[user-habits] LLM extraction failed, falling back to rules: ${error instanceof Error ? error.message : String(error)}; response: ${text.length > 500 ? text.slice(0, 500) + '...' : text}`)
       return this.fallback.extract(input)
     }
   }
